@@ -60,6 +60,9 @@ h1 i+i{animation-delay:.5s}
 .totals{background:linear-gradient(100deg,#6a1b9a,#1565c0);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px}
 .totals b{display:block;font-size:1.6rem}
 .totals small{color:#fff}
+#big{width:98vw;max-width:600px;background:#fff;color:#000;padding:10px}
+#bigbox>svg,#bigbox img,#bigbox canvas{width:100%;height:auto;max-height:72vh;object-fit:contain;margin:0 auto;border-radius:0}
+#bigbox .qr{background:#fff;padding:24px}
 </style>
 </head>
 <body>
@@ -82,6 +85,8 @@ h1 i+i{animation-delay:.5s}
 </details>
 <small id="msg" role="status"></small>
 <details class="win" style="--w:#00838f" id="prices"><summary>💶 Где дешевле: товары и цены</summary><div id="catalog"></div></details>
+<details class="win" style="--w:#ad1457"><summary>🗞 Каталоги магазинов</summary><div id="links"></div><div class="row"><input id="ltitle" class="grow" placeholder="Название" aria-label="Название каталога"></div><div class="row"><input id="lurl" class="grow" placeholder="https://…" aria-label="Ссылка на каталог"><button id="ladd">Добавить ссылку</button></div></details>
+<details class="win" style="--w:#4527a0"><summary>🤖 Проверка списка</summary><div id="checkshops" class="chips"></div><div id="advice"></div><div class="row"><button id="askai" class="primary grow">Спросить ИИ</button></div></details>
 <details class="win" style="--w:#2e7d32"><summary>💊 Аптека</summary><div class="row"><input id="mname" class="grow" placeholder="Название" aria-label="Лекарство"></div><div class="row"><select id="mph" class="grow" aria-label="Аптека"></select></div><div class="row"><input id="newph" class="grow" placeholder="Другая аптека" aria-label="Другая аптека"><button id="addph">Добавить аптеку</button></div><div class="row"><input id="mqty" class="grow" inputmode="numeric" value="1" aria-label="Количество"><input id="mprice" inputmode="decimal" placeholder="Цена €" aria-label="Цена" style="width:90px"><button id="madd" class="primary">Добавить</button></div><div id="meds"></div></details>
 <details class="win" style="--w:#e65100"><summary>📅 Архив покупок</summary><div id="history"></div></details>
 <details class="win" style="--w:#6a1b9a"><summary>💊 Архив аптеки</summary><div id="medhist"></div></details>
@@ -90,15 +95,18 @@ h1 i+i{animation-delay:.5s}
 <details><summary>🏪 Мои магазины и цвета списков</summary><div id="myshops"></div><div class="row"><input id="newshop" class="grow" placeholder="Название магазина" aria-label="Новый магазин"><button id="addshop">Добавить</button></div></details>
 </details>
 <dialog id="ask"><p id="asktext"></p><div class="row"><button id="yes" class="primary grow">Да</button><button id="no" class="grow">Нет</button></div></dialog>
+<dialog id="big"><div id="bigbox"></div><div class="row"><button id="bigclose" class="primary grow">Закрыть</button></div></dialog>
 <dialog id="cards"><div class="row"><b class="grow">Скидочные карты</b><button id="closecards">Закрыть</button></div><div class="chips" id="cardshops"></div><div id="card"></div></dialog>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),COL=['#d7263d','#0a8f3c','#1565c0','#d35400','#8e24aa','#00838f'];
 const G={'Молочное и яйца':['Молоко','Масло','Сыр','Творог','Сметана','Яйца'],'Хлеб':['Хлеб','Батон'],'Овощи и фрукты':['Картофель','Помидоры','Огурцы','Лук','Морковь','Яблоки','Бананы'],'Мясо и рыба':['Курица','Свинина','Фарш','Колбаса','Рыба'],'Бакалея':['Мука','Сахар','Соль','Рис','Гречка','Макароны','Растительное масло'],'Напитки':['Вода','Сок','Кофе','Чай'],'Дом и гигиена':['Туалетная бумага','Мыло','Стиральный порошок'],'Другое':[]};
 const UNITS={Картофель:'кг',Помидоры:'кг',Огурцы:'кг',Лук:'кг',Морковь:'кг',Яблоки:'кг',Бананы:'кг',Молоко:'л',Вода:'л',Сок:'л'};
 let D={};try{D=JSON.parse(localStorage.getItem('bazarchik'))||{}}catch(e){}
 let items=D.items||[],shops=D.shops||['Maxima','Iki','Norfa','Lidl','Рынок'],cards=D.cards||{},cat=D.cat||{},hist=D.hist||[],closed=D.closed||[],cur=shops[0];
+let links=D.links||[{title:'Barbora (Maxima)',url:'https://barbora.lt/',shop:'Maxima'},{title:'IKI акции',url:'https://iki.lt/akcijos/savaites-akcijos/',shop:'Iki'},{title:'Norfa предложения',url:'https://www.norfa.lt/akciju-puslapiai/praktiski-pasiulymai/',shop:'Norfa'},{title:'Lidl',url:'https://www.lidl.lt/',shop:'Lidl'}];
 let pharm=D.pharm||['Eurovaistinė','Camelia','Gintarinė vaistinė','Benu'],meds=D.meds||[],medHist=D.medHist||[],colors=D.colors||{},shopF='',catF='';
 if(D.groups){Object.keys(G).forEach(k=>delete G[k]);Object.assign(G,D.groups)}
 const color=s=>colors[s]||COL[shops.indexOf(s)%COL.length]||'#0a7a32';
@@ -112,7 +120,7 @@ function unitFor(n,g){const p=cat[key(n)],k=Object.keys(UNITS).find(x=>key(x)===
 let picked='';
 function prod(name,unit,group){return cat[key(name)]??={name,unit,group:group||groupOf(name)||'Другое',prices:{},photos:{}}}
 items.forEach(i=>{if(i.prices||i.photos){const p=prod(i.name,i.unit);Object.assign(p.prices,i.prices);Object.assign(p.photos,i.photos);delete i.prices;delete i.photos}});
-const save=()=>{try{localStorage.setItem('bazarchik',JSON.stringify({items,shops,cards,cat,hist,closed,meds,medHist,colors,pharm,groups:G}));$('msg').textContent=''}catch(e){$('msg').textContent='Не удалось сохранить: возможно, память занята фотографиями.'}};
+const save=()=>{try{localStorage.setItem('bazarchik',JSON.stringify({items,shops,cards,cat,hist,closed,meds,medHist,colors,pharm,links,groups:G}));$('msg').textContent=''}catch(e){$('msg').textContent='Не удалось сохранить: возможно, память занята фотографиями.'}};
 const num=v=>parseFloat(String(v).replace(',','.'));
 const eur=v=>v.toFixed(2).replace('.',',')+' €';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
@@ -224,16 +232,16 @@ function render(){
 }
 function card(){
   if(!shops.includes(cur))cur=shops[0];
-  $('cardshops').replaceChildren(...shops.map((s,k)=>{const b=btn(s,()=>{cur=s;card()});b.style.setProperty('--c',COL[k%COL.length]);b.setAttribute('aria-pressed',s===cur);return b}));
+  $('cardshops').replaceChildren(...shops.map((s,k)=>{const b=btn(s,()=>{cur=s;card();if(cards[s]?.num||cards[s]?.img)showBig(s)});b.style.setProperty('--c',COL[k%COL.length]);b.setAttribute('aria-pressed',s===cur);return b}));
   const box=$('card');box.replaceChildren();const s=cur,d=cards[s]||{};
   const put=o=>{const x={...cards[s],...o};if(x.num||x.img||x.app)cards[s]=x;else delete cards[s];update();card()};
-  if(d.num&&window.JsBarcode){const v=document.createElementNS('http://www.w3.org/2000/svg','svg');box.append(v);try{JsBarcode(v,d.num,{format:'CODE128',height:70})}catch(e){v.remove()}}
-  if(d.img){const im=el('img');im.src=d.img;im.alt='Карта '+s;box.append(im)}
-  if(!d.num&&!d.img)box.append(el('p','Карта ещё не добавлена.'));
+  if(d.num||d.img){const view=el('div');drawCard(view,d);view.onclick=()=>showBig(s);box.append(view,btn('🔎 Открыть крупно',()=>showBig(s),'primary'))}
+  else box.append(el('p','Карта ещё не добавлена.'));
   const set=fold('⚙️ Настройки карты','card'),field=(k,t)=>{const i=el('input');i.value=d[k]||'';i.placeholder=t;i.setAttribute('aria-label',t);i.style.width='100%';i.onchange=()=>put({[k]:i.value.trim()});set.append(i)};
-  field('num','Номер карты');field('app','Ссылка на приложение (необязательно)');
+  const ty=el('select');ty.setAttribute('aria-label','Тип кода');ty.style.width='100%';ty.append(new Option('Штрихкод','bar'),new Option('QR-код','qr'));ty.value=d.type||'bar';ty.onchange=()=>put({type:ty.value,fmt:''});set.append(ty);field('num','Номер карты или текст QR-кода');field('app','Ссылка на приложение (необязательно)');
   set.append(photo('🔍 Сканировать код',async(u,im)=>{let n;try{n=(await new BarcodeDetector().detect(im))[0]}catch(e){}
-    put(n&&n.format!=='qr_code'?{num:n.rawValue,img:u}:{img:u})}),sure('Удалить карту',()=>{delete cards[s];update();card()}));
+    if(!n)$('msg').textContent='Код не распознан, сохранено фото карты.';
+    put(n?{num:n.rawValue,img:u,type:n.format==='qr_code'?'qr':'bar',fmt:{ean_13:'EAN13',ean_8:'EAN8',code_39:'CODE39'}[n.format]||''}:{img:u})}),sure('Удалить карту',()=>{delete cards[s];update();card()}));
   box.append(set);
 }
 function update(){save();render()}
@@ -283,10 +291,10 @@ fs.append(btn('Создать код',()=>{code.value=crypto.randomUUID()}),btn(
   sy={url:u,code:c};put('baz-sync',sy);put('baz-base',{});sync()},'primary'),btn('Отключить',()=>{sy={};put('baz-sync',sy);state.textContent='Отключено.'}),state);
 const map=(a,f)=>Object.fromEntries(a.map(x=>[f(x),x]));
 function snap(){[...items,...meds].forEach(i=>i.id??=crypto.randomUUID());
-  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,s=>s),hist:map(hist,h=>h.date),meds:map(meds,x=>x.id),medHist:map(medHist,h=>h.date),pharm:map(pharm,x=>x),groups:G,colors,cards,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
+  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,s=>s),hist:map(hist,h=>h.date),meds:map(meds,x=>x.id),medHist:map(medHist,h=>h.date),pharm:map(pharm,x=>x),links:map(links,l=>l.url),groups:G,colors,cards,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
 function merge(base,loc,rem){const out={};for(const sec in loc){out[sec]={};const b=base[sec]||{},l=loc[sec],r=rem[sec]||b;
   for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const v=J(l[k])!==J(b[k])?l[k]:r[k];if(v!==undefined)out[sec][k]=v}}return out}
-function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);meds=Object.values(m.meds);medHist=Object.values(m.medHist);pharm=Object.keys(m.pharm);colors=m.colors;cards=m.cards||{};
+function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);meds=Object.values(m.meds);medHist=Object.values(m.medHist);pharm=Object.keys(m.pharm);links=Object.values(m.links);colors=m.colors;cards=m.cards||{};
   Object.keys(G).forEach(k=>delete G[k]);Object.assign(G,m.groups);G['Другое']??=[];
   cat=Object.fromEntries(Object.entries(m.cat).map(([k,p])=>[k,{...p,prices:p.prices||{},photos:cat[k]?.photos||{}}]));update();if($('cards').open)card()}
 async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(document.activeElement?.tagName))return;busy=true;
@@ -296,7 +304,34 @@ async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(docum
     put('baz-base',m);state.textContent='Синхронизировано в '+new Date().toLocaleTimeString('ru')}
   catch(e){state.textContent='Синхронизация не удалась. Проверьте интернет, адрес и правила базы.'}busy=false}
 setInterval(sync,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-update();sync();
+function drawCard(box,d){
+  if(d.num&&d.type==='qr'&&window.QRCode){const q=el('div','','qr');box.append(q);new QRCode(q,{text:d.num,width:600,height:600})}
+  else if(d.num&&d.type!=='qr'&&window.JsBarcode){const v=document.createElementNS('http://www.w3.org/2000/svg','svg');box.append(v);try{JsBarcode(v,d.num,{format:d.fmt||'CODE128',height:140,width:3,margin:20,background:'#fff'})}catch(e){v.remove()}}
+  if(d.img){const im=el('img');im.src=d.img;im.alt='Фото карты';if(!box.firstChild)box.append(im);else{const x=el('details');x.append(el('summary','Фото карты'),im);x.onclick=e=>e.stopPropagation();box.append(x)}}}
+function showBig(s){const b=$('bigbox');b.replaceChildren(el('b',s));const v=el('div');drawCard(v,cards[s]);b.append(v);$('big').showModal();navigator.wakeLock?.request('screen').then(l=>$('big').addEventListener('close',()=>l.release(),{once:true})).catch(()=>{})}
+$('bigclose').onclick=()=>$('big').close();
+let checked=null;
+function extra(){
+  const L=$('links');L.replaceChildren();
+  links.forEach(l=>{const r=el('div','','row'),a=el('a',l.title,'grow');a.href=l.url;a.target='_blank';a.rel='noopener';
+    r.append(a,btn('➕ В список',()=>{if(shops.includes(l.shop))$('at').value=l.shop;const w=$('name').closest('.win');w.open=true;w.scrollIntoView();$('name').focus();hint()}),sure('✕',()=>{links=links.filter(x=>x!==l);update()}));L.append(r)});
+  const sel=checked||shops;
+  $('checkshops').replaceChildren(...shops.map(x=>{const b=btn(x,()=>{checked=sel.includes(x)?sel.filter(y=>y!==x):[...sel,x];extra()});b.style.setProperty('--c',color(x));b.setAttribute('aria-pressed',sel.includes(x));return b}));
+  const A=$('advice');A.replaceChildren();let save_=0;const moves=[];
+  items.filter(i=>!i.done).forEach(i=>{const now=i.at||best(i.name)?.s||shops[0],p=price(i.name,now),b=sel.map(x=>({s:x,p:price(i.name,x)})).filter(x=>x.p).sort((a,b)=>a.p.v-b.p.v)[0];
+    if(!b||b.s===now||(p&&b.p.v>=p.v))return;const gain=p?(p.v-b.p.v)*i.qty:0;save_+=gain;moves.push([i,b.s]);
+    const r=el('div','','row');r.append(el('span',i.name+': в '+b.s+' '+eur(b.p.v)+' (цена от '+b.p.d+')'+(p?', экономия '+eur(gain):', в '+now+' цены нет'),'grow'),btn('Перенести',()=>{i.at=b.s;update()}));A.append(r)});
+  if(moves.length)A.append(el('b','Можно сэкономить: '+eur(save_)),btn('Перенести всё',()=>{moves.forEach(([i,x])=>i.at=x);update()},'primary'));
+  else A.append(el('p','По записанным ценам перекладывать нечего.'));}
+$('askai').onclick=async()=>{const t='Проверь мой список покупок. Магазины в Литве. Сравни по записанным ценам, посоветуй, что где купить, и отметь, чего не хватает или что выглядит как ошибка. Не придумывай цены.\n'+items.filter(i=>!i.done).map(i=>'- '+i.name+', '+i.qty+' '+i.unit+'; сейчас: '+(i.at||'любой')+'; цены: '+(shops.map(x=>{const p=price(i.name,x);return p&&x+' '+eur(p.v)+' ('+p.d+')'}).filter(Boolean).join(', ')||'нет')).join('\n');
+  try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(t);$('msg').textContent='Список скопирован, вставьте его в чат с ИИ.'}}catch(e){}};
+$('ladd').onclick=()=>{const title=$('ltitle').value.trim(),url=$('lurl').value.trim();if(!title||!/^https:\/\/\S+$/.test(url)||links.some(l=>l.url===url)){$('msg').textContent='Нужны название и новая ссылка, начинающаяся с https://';return}links.push({title,url,shop:shops.find(x=>title.toLowerCase().includes(x.toLowerCase()))||''});$('ltitle').value=$('lurl').value='';update()};
+const render0=render;render=function(){render0();extra()};
+update();
+const q=new URLSearchParams(location.search),shared=(q.get('title')||q.get('text')||'').replace(/https?:\/\/\S+/g,'').split('|')[0].trim();
+if(shared){const u=(q.get('url')||'')+(q.get('text')||''),sh=links.find(l=>l.shop&&u.includes(new URL(l.url).hostname.replace('www.','')))?.shop;
+  if(sh&&shops.includes(sh))$('at').value=sh;const w=$('name').closest('.win');w.open=true;$('name').value=shared.slice(0,80);hint();history.replaceState(null,'',location.pathname)}
+sync();
 </script>
 </body>
 </html>
