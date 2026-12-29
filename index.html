@@ -65,6 +65,17 @@ h1 i+i{animation-delay:.5s}
 .qr{background:#fff;padding:16px;width:fit-content;max-width:100%;margin:8px auto;border-radius:10px}
 .qr canvas,.qr img{width:min(56vw,45vh,220px)!important;height:auto!important;margin:0 auto}
 #bigbox .qr canvas,#bigbox .qr img{width:min(70vw,55vh,280px)!important;max-height:none}
+body{padding-bottom:84px}
+#msg{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+#nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:3px solid var(--orange);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:6}
+#nav button{flex:1;border:0;padding:6px 2px;font-size:.8rem;white-space:pre-line}
+#nav button[aria-current=true]{background:var(--green);color:var(--on)}
+[hidden]{display:none!important}
+li.urgent{border-left-color:#d50000;border-left-width:10px}
+#undo{position:fixed;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom,0px));background:#222;color:#fff;border-radius:12px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;z-index:8}
+#mode{width:100vw;max-width:520px;height:100dvh;max-height:100dvh;border-radius:0}
+#mode .big{width:100%;text-align:left;font-size:1.35rem;padding:16px;margin:4px 0}
+#mode .got{opacity:.5;text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -78,6 +89,7 @@ h1 i+i{animation-delay:.5s}
 <details class="win" style="--w:#d81b60"><summary>📝 Что купить?</summary><details class="win" style="--w:#7b1fa2"><summary>🗂 Категории</summary><div class="chips" id="catf"></div><div id="popular"></div></details><div class="row"><select id="group" class="grow" aria-label="Категория"></select></div>
 
 <div id="own"><div class="row"><input id="oname" class="grow" placeholder="Свой товар" aria-label="Свой товар"><input id="oprice" inputmode="decimal" placeholder="Цена €" aria-label="Цена" style="width:90px"></div><div class="row"><select id="oshop" class="grow" aria-label="Магазин"></select><button id="oadd" class="primary">Сохранить товар</button></div></div>
+<div class="row"><button id="voice" class="grow">🎤 Сказать товар</button><label><input type="checkbox" id="urgent"> ❗ Срочно</label></div>
 <div class="row"><input id="name" class="grow" list="known" placeholder="Что купить?" aria-label="Товар"><datalist id="known"></datalist></div>
 <div class="row"><input id="qty" class="grow" inputmode="decimal" value="1" aria-label="Количество"><select id="unit" aria-label="Единица"><option>шт</option><option>кг</option><option>л</option></select></div>
 <div class="row"><select id="at" class="grow" aria-label="Магазин"></select><input id="fprice" inputmode="decimal" placeholder="Цена €" aria-label="Цена в магазине" style="width:100px"></div>
@@ -99,6 +111,9 @@ h1 i+i{animation-delay:.5s}
 <dialog id="ask"><p id="asktext"></p><div class="row"><button id="yes" class="primary grow">Да</button><button id="no" class="grow">Нет</button></div></dialog>
 <dialog id="big"><div id="bigbox"></div><div class="row"><button id="bigclose" class="primary grow">Закрыть</button></div></dialog>
 <dialog id="cards"><div class="row"><b class="grow">Скидочные карты</b><button id="closecards">Закрыть</button></div><div class="chips" id="cardshops"></div><div id="card"></div></dialog>
+<dialog id="mode"><div class="row"><select id="mshop" class="grow" aria-label="Магазин"></select><button id="mcard">💳 Карта</button><button id="mclose">✕</button></div><div id="mlist"></div></dialog>
+<div id="undo" role="status" hidden><span>Убрано из списка</span><button id="undobtn">↩ Отменить</button></div>
+<nav id="nav"></nav>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -180,13 +195,13 @@ function render(){
     a.href=cards[s]?.app||({Iki:'https://play.google.com/store/apps/details?id=lt.iki.app',Lidl:'https://play.google.com/store/apps/details?id=com.lidl.eci.lidlplus'}[s])||'https://play.google.com/store/search?c=apps&q='+encodeURIComponent(s);
     a.target='_blank';a.rel='noopener';rem.append(a);if(s!=='Рынок')d.append(rem);
     Object.keys(G).forEach(g=>{const list=mine.filter(i=>gr(i.name)===g);if(!list.length)return;d.append(el('h3',g));const ul=el('ul');
-      list.forEach(i=>{const li=el('li','',i.done?'done':''),r=el('div','','row'),box=el('input'),info=el('div','','grow'),p=price(i.name,s),b=best(i.name);
+      [...list].sort((a,b)=>rank(a)-rank(b)).forEach(i=>{const li=el('li','',i.done?'done':''),r=el('div','','row'),box=el('input'),info=el('div','','grow'),p=price(i.name,s),b=best(i.name);
         box.type='checkbox';box.checked=i.done;box.setAttribute('aria-label','Куплено');box.onchange=()=>{i.done=box.checked;update()};
         info.append(el('b',i.name),el('small',i.qty+' '+i.unit+(p?', '+eur(p.v):', нет цены')+(b&&(!p||b.p.v<p.v)?'. Дешевле в '+b.s+': '+eur(b.p.v):'')));
-        r.append(box,info,sure('✕',()=>{items.splice(items.indexOf(i),1);update()}));li.append(r);ul.append(li)});d.append(ul)});
+        r.append(box,info,sure('✕',()=>{const u=remember();items.splice(items.indexOf(i),1);u();update()}));li.append(r);decorate(li,i);ul.append(li)});d.append(ul)});
     if(mine.some(i=>i.done))d.append(btn('✅ Завершить покупки',()=>{
-      const got=mine.filter(i=>i.done);hist.push({date:new Date().toISOString(),shop:s,items:got.map(i=>({name:i.name,qty:i.qty,unit:i.unit,g:gr(i.name),v:price(i.name,s)?.v}))});
-      items=items.filter(i=>!got.includes(i));update()},'primary'));
+      const u=remember(),got=mine.filter(i=>i.done);hist.push({date:new Date().toISOString(),shop:s,items:got.map(i=>({name:i.name,qty:i.qty,unit:i.unit,g:gr(i.name),v:price(i.name,s)?.v}))});
+      items=items.filter(i=>!got.includes(i));u();update()},'primary'));
     L.append(d)});
   if(!items.length&&!meds.length)L.append(el('p','Список пуст. Добавьте товар ниже.'));
   const C=$('catalog');C.replaceChildren();
@@ -216,16 +231,16 @@ function render(){
   const M=$('meds');M.replaceChildren();
   meds.forEach(x=>{const r=el('div','','row'),b=el('input'),pr=el('input');b.type='checkbox';b.checked=x.done;b.setAttribute('aria-label','Куплено');b.onchange=()=>{x.done=b.checked;update()};
     pr.inputMode='decimal';pr.style.width='80px';pr.value=x.v?String(x.v).replace('.',','):'';pr.placeholder='€';pr.setAttribute('aria-label','Цена '+x.name);pr.onchange=async()=>{const v=num(pr.value)||0;if(!x.v||v===x.v||await ask(x.name+': изменить цену '+eur(x.v)+' на '+eur(v)+'?'))x.v=v;update()};
-    r.append(b,el('span',x.name+' × '+x.qty+(x.ph?', '+x.ph:''),'grow'),pr,sure('✕',()=>{meds.splice(meds.indexOf(x),1);update()}));M.append(r)});
+    r.append(b,el('span',x.name+' × '+x.qty+(x.ph?', '+x.ph:''),'grow'),pr,sure('✕',()=>{const u=remember();meds.splice(meds.indexOf(x),1);u();update()}));M.append(r)});
   if(meds.length)M.append(el('b','Итого: '+eur(total(meds))));
-  if(meds.some(x=>x.done))M.append(btn('✅ Завершить покупки',()=>{medHist.push({date:new Date().toISOString(),items:meds.filter(x=>x.done)});meds=meds.filter(x=>!x.done);update()},'primary'));
+  if(meds.some(x=>x.done))M.append(btn('✅ Завершить покупки',()=>{const u=remember();medHist.push({date:new Date().toISOString(),items:meds.filter(x=>x.done)});meds=meds.filter(x=>!x.done);u();update()},'primary'));
   const MH=$('medhist');MH.replaceChildren();
   Object.entries(by(medHist,h=>month(h.date))).reverse().forEach(([m,v])=>{const all=v.flatMap(h=>h.items),d=fold(m+': '+eur(total(all)),'a'+m);all.forEach(i=>d.append(el('small',i.name+' × '+i.qty+(i.v?', '+eur(i.v):''))));MH.append(d)});
   const ph=$('mph').value;$('mph').replaceChildren(...pharm.map(x=>new Option(x,x)));if(pharm.includes(ph))$('mph').value=ph;
   if(!shopF&&!catF)Object.entries(by(meds,x=>x.ph||'Аптека')).forEach(([name,l])=>{const d=fold('💊 '+name+' ('+l.length+'), '+eur(total(l)),'ph:'+name,'list');d.style.setProperty('--c','#2e7d32');const ul=el('ul');
-    l.forEach(x=>{const li=el('li','',x.done?'done':''),r=el('div','','row'),b=el('input'),info=el('div','','grow');b.type='checkbox';b.checked=x.done;b.setAttribute('aria-label','Куплено');b.onchange=()=>{x.done=b.checked;update()};
-      info.append(el('b',x.name),el('small',x.qty+' шт'+(x.v?', '+eur(x.v):', нет цены')));r.append(b,info,sure('✕',()=>{meds.splice(meds.indexOf(x),1);update()}));li.append(r);ul.append(li)});d.append(ul);
-    if(l.some(x=>x.done))d.append(btn('✅ Завершить покупки',()=>{const got=l.filter(x=>x.done);medHist.push({date:new Date().toISOString(),items:got});meds=meds.filter(x=>!got.includes(x));update()},'primary'));L.append(d)});
+    [...l].sort((a,b)=>rank(a)-rank(b)).forEach(x=>{const li=el('li','',x.done?'done':''),r=el('div','','row'),b=el('input'),info=el('div','','grow');b.type='checkbox';b.checked=x.done;b.setAttribute('aria-label','Куплено');b.onchange=()=>{x.done=b.checked;update()};
+      info.append(el('b',x.name),el('small',x.qty+' шт'+(x.v?', '+eur(x.v):', нет цены')));r.append(b,info,sure('✕',()=>{const u=remember();meds.splice(meds.indexOf(x),1);u();update()}));li.append(r);decorate(li,x);ul.append(li)});d.append(ul);
+    if(l.some(x=>x.done))d.append(btn('✅ Завершить покупки',()=>{const u=remember(),got=l.filter(x=>x.done);medHist.push({date:new Date().toISOString(),items:got});meds=meds.filter(x=>!got.includes(x));u();update()},'primary'));L.append(d)});
   const all=[...items.map(i=>{const sh=i.at||best(i.name)?.s||shops[0];return{qty:i.qty,done:i.done,v:price(i.name,sh)?.v}}),...meds],now=month(new Date());
   const spent=total([...hist,...medHist].filter(h=>month(h.date)===now).flatMap(h=>h.items)),none=all.filter(x=>!x.v).length;
   $('totals').replaceChildren(el('span','Сумма всех покупок в списках'),el('b',eur(total(all))),el('small','Отмечено: '+eur(total(all.filter(x=>x.done)))+'. Куплено за этот месяц: '+eur(spent)+(none?'. Без цены: '+none:'')));
@@ -259,14 +274,14 @@ $('fphoto').append(fl);
 $('group').onchange=()=>{catF=$('group').value;picked='';$('name').value='';hint();update()};
 $('name').oninput=hint;
 $('oadd').onclick=async()=>{const n=$('oname').value.trim(),v=num($('oprice').value);if(!n)return;const p=prod(n,unitFor(n),'Другое');p.group='Другое';if(v>0)await setPrice(p,$('oshop').value,v,false);$('oname').value=$('oprice').value='';update()};
-$('madd').onclick=()=>{const name=$('mname').value.trim(),qty=num($('mqty').value);if(!name||!(qty>0))return;meds.push({name,qty,ph:$('mph').value,v:num($('mprice').value)||0,done:false});$('mname').value=$('mprice').value='';$('mqty').value=1;update()};
+$('madd').onclick=()=>{const name=$('mname').value.trim(),qty=num($('mqty').value);if(!name||!(qty>0))return;meds.push({by:me(),name,qty,ph:$('mph').value,v:num($('mprice').value)||0,done:false});$('mname').value=$('mprice').value='';$('mqty').value=1;update()};
 $('addph').onclick=()=>{const v=$('newph').value.trim();if(!v)return;if(!pharm.includes(v))pharm.push(v);$('newph').value='';update();$('mph').value=v};
 $('addgroup').onclick=()=>{const v=$('ngroup').value.trim();if(!v||G[v])return;G[v]=[];$('ngroup').value='';update()};
 $('add').onclick=async()=>{const name=$('name').value.trim(),qty=num($('qty').value),unit=$('unit').value,v=num($('fprice').value),sh=$('at').value;if(!name||!(qty>0))return;
   if(v>0&&!sh){$('msg').textContent='Выберите магазин, чтобы записать цену.';return}
   const p=formProd(name);p.unit=unit;p.u=1;if(v>0)await setPrice(p,sh,v,!!p.prices[sh]?.at(-1)?.c);
   const at=sh||best(name)?.s||'';closed=closed.filter(x=>x!==(at||shops[0]));
-  items.push({name:p.name,qty,unit,at,done:false});$('name').value='';$('fprice').value='';$('qty').value=1;picked='';$('msg').textContent='';hint();update()};
+  items.push({name:p.name,qty,unit,at,done:false,by:me(),urgent:$('urgent').checked});$('urgent').checked=false;$('name').value='';$('fprice').value='';$('qty').value=1;picked='';$('msg').textContent='';hint();update()};
 $('name').onkeydown=e=>{if(e.key==='Enter')$('add').click()};
 $('addshop').onclick=()=>{const v=$('newshop').value.trim();if(!v||shops.includes(v))return;shops.push(v);$('newshop').value='';update()};
 $('opencards').onclick=()=>{card();$('cards').showModal()};
@@ -329,7 +344,7 @@ let checked=null;
 function extra(){
   const L=$('links');L.replaceChildren();
   links.forEach(l=>{const r=el('div','','row'),a=el('a',l.title,'grow');a.href=l.url;a.target='_blank';a.rel='noopener';
-    r.append(a,btn('➕ В список',()=>{if(shops.includes(l.shop))$('at').value=l.shop;const w=$('name').closest('.win');w.open=true;w.scrollIntoView();$('name').focus();hint()}),sure('✕',()=>{links=links.filter(x=>x!==l);update()}));L.append(r)});
+    r.append(a,btn('➕ В список',()=>{if(shops.includes(l.shop))$('at').value=l.shop;const w=$('name').closest('.win');show('add');w.open=true;$('name').focus();hint()}),sure('✕',()=>{links=links.filter(x=>x!==l);update()}));L.append(r)});
   const sel=checked||shops;
   $('checkshops').replaceChildren(...shops.map(x=>{const b=btn(x,()=>{checked=sel.includes(x)?sel.filter(y=>y!==x):[...sel,x];extra()});b.style.setProperty('--c',color(x));b.setAttribute('aria-pressed',sel.includes(x));return b}));
   const A=$('advice');A.replaceChildren();let save_=0;const moves=[];
@@ -347,6 +362,55 @@ const q=new URLSearchParams(location.search),shared=(q.get('title')||q.get('text
 if(shared){const u=(q.get('url')||'')+(q.get('text')||''),sh=links.find(l=>l.shop&&u.includes(new URL(l.url).hostname.replace('www.','')))?.shop;
   if(sh&&shops.includes(sh))$('at').value=sh;const w=$('name').closest('.win');w.open=true;$('name').value=shared.slice(0,80);hint();history.replaceState(null,'',location.pathname)}
 sync();
+</script>
+<script>
+const me=()=>{try{return localStorage.getItem('baz-name')||''}catch(e){return''}};
+const rank=i=>i.done?2:i.urgent?0:1;
+const step=i=>i.unit==='кг'||i.unit==='л'?0.5:1;
+function decorate(li,i){const r=el('div','','row'),set=v=>{i.qty=Math.round(v*100)/100;update()};
+  const minus=btn('−',()=>{if(i.qty-step(i)>0)set(i.qty-step(i))}),plus=btn('+',()=>set(i.qty+step(i))),u=btn('❗',()=>{i.urgent=!i.urgent;update()});
+  minus.setAttribute('aria-label','Меньше');plus.setAttribute('aria-label','Больше');u.setAttribute('aria-label','Срочно');u.setAttribute('aria-pressed',!!i.urgent);
+  r.append(minus,el('b',i.qty+' '+(i.unit||'шт')),plus,el('small',(i.urgent?'Срочно. ':'')+(i.by?'Добавил(а): '+i.by:''),'grow'),u);li.append(r);if(i.urgent&&!i.done)li.classList.add('urgent')}
+let undoData=null,undoTimer;
+function remember(){[...items,...meds].forEach(i=>i.id??=crypto.randomUUID());const a=[...items],b=[...meds],h=hist.length,mh=medHist.length;
+  return()=>{undoData={items:a.filter(x=>!items.includes(x)),meds:b.filter(x=>!meds.includes(x)),hist:hist.slice(h).map(x=>x.date),mh:medHist.slice(mh).map(x=>x.date)};
+    ($('mode').open?$('mode'):document.querySelector('main')).append($('undo'));$('undo').hidden=false;clearTimeout(undoTimer);undoTimer=setTimeout(()=>$('undo').hidden=true,8000)}}
+$('undobtn').onclick=()=>{const d=undoData;if(!d)return;items.push(...d.items.filter(x=>!items.some(i=>i.id===x.id)));meds.push(...d.meds.filter(x=>!meds.some(i=>i.id===x.id)));
+  hist=hist.filter(h=>!d.hist.includes(h.date));medHist=medHist.filter(h=>!d.mh.includes(h.date));undoData=null;$('undo').hidden=true;update()};
+// bottom navigation
+[...document.querySelector('main').children].forEach(c=>{if(['totals','lists','shopf'].includes(c.id))c.dataset.page='list';else if(c.tagName==='DETAILS')c.dataset.page=c.contains($('name'))?'add':'more';else if(c.contains($('opencards')))c.hidden=true});
+function show(p){document.querySelectorAll('[data-page]').forEach(c=>c.hidden=c.dataset.page!==p);if(p==='add')$('name').closest('.win').open=true;
+  [...$('nav').children].forEach(b=>b.setAttribute('aria-current',b.dataset.p===p));scrollTo(0,0)}
+[['list','📋\nСписки'],['add','➕\nДобавить'],['mode','🛒\nВ магазине'],['cards','💳\nКарты'],['more','☰\nЕщё']].forEach(([p,t])=>{const b=btn(t,()=>{if(p==='cards')$('opencards').onclick();else if(p==='mode')openMode();else show(p)});b.dataset.p=p;$('nav').append(b)});
+// in-store mode
+let lock;
+const wake=()=>navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{});
+const shopOf=i=>i.at||best(i.name)?.s||shops[0];
+function drawMode(){if(!$('mode').open)return;const sel=$('mshop'),names=[...new Set([...shops,...meds.map(x=>x.ph||'Аптека')])],v=sel.value||shopF||shopOf(items.find(i=>!i.done)||{name:''});
+  sel.replaceChildren(...names.map(n=>new Option(n,n)));sel.value=names.includes(v)?v:names[0];const s=sel.value,isShop=shops.includes(s);
+  const list=isShop?items.filter(i=>shopOf(i)===s):meds.filter(x=>(x.ph||'Аптека')===s),box=$('mlist');box.replaceChildren();$('mcard').hidden=!(cards[s]?.num||cards[s]?.img);
+  [...list].sort((a,b)=>rank(a)-rank(b)).forEach(i=>{const p=isShop?price(i.name,s)?.v:i.v;box.append(btn((i.done?'✅ ':i.urgent?'❗ ':'⬜ ')+i.name+', '+i.qty+' '+(i.unit||'шт')+(p?', '+eur(p):''),()=>{i.done=!i.done;update()},'big'+(i.done?' got':'')))});
+  if(!list.length)box.append(el('p','Здесь покупок нет.'));
+  if(list.some(i=>i.done))box.append(btn('✅ Завершить покупки',()=>{const u=remember(),got=list.filter(i=>i.done),date=new Date().toISOString();
+    if(isShop){hist.push({date,shop:s,items:got.map(i=>({name:i.name,qty:i.qty,unit:i.unit,g:gr(i.name),v:price(i.name,s)?.v}))});items=items.filter(i=>!got.includes(i))}
+    else{medHist.push({date,items:got});meds=meds.filter(x=>!got.includes(x))}u();update()},'primary big'))}
+function openMode(){$('mode').showModal();drawMode();wake()}
+$('mshop').onchange=drawMode;$('mclose').onclick=()=>$('mode').close();$('mcard').onclick=()=>showBig($('mshop').value);
+$('mode').addEventListener('close',()=>{lock?.release();document.querySelector('main').append($('undo'))});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('mode').open)wake()});
+// voice
+const NUM={один:1,одна:1,одно:1,два:2,две:2,три:3,четыре:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,десять:10,пол:0.5,полтора:1.5,полторы:1.5};
+function parseSpeech(t){let qty=1,unit='';const name=[];t.toLowerCase().replace('полкило','пол кг').replace('пол литра','пол л').split(/\s+/).forEach(w=>{const n=NUM[w]??(/^\d+([.,]\d+)?$/.test(w)?num(w):undefined);
+  if(n!==undefined)qty=n;else if(/^(кг|кило|килограмм.*)$/.test(w))unit='кг';else if(/^(л|литр.*)$/.test(w))unit='л';else if(/^(шт|штук.*|пачк.*)$/.test(w))unit='шт';else name.push(w)});
+  const n=name.join(' ');return{name:n.charAt(0).toUpperCase()+n.slice(1),qty,unit}}
+$('voice').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){$('msg').textContent='Голосовой ввод здесь недоступен.';return}
+  const r=new R();r.lang='ru-RU';r.onresult=e=>{const x=parseSpeech(e.results[0][0].transcript);$('name').value=x.name;hint();$('qty').value=x.qty;if(x.unit)$('unit').value=x.unit;$('msg').textContent='Проверьте и нажмите «Добавить».'};
+  r.onerror=()=>$('msg').textContent='Не расслышал. Разрешите микрофон и попробуйте ещё раз.';r.start();$('msg').textContent='Говорите, например: молоко два литра'};
+// my name
+const nm=el('input');nm.placeholder='Моё имя (видно семье)';nm.setAttribute('aria-label',nm.placeholder);nm.value=me();nm.style.width='100%';nm.onchange=()=>{try{localStorage.setItem('baz-name',nm.value.trim())}catch(e){}};
+$('newshop').closest('.win').append(nm);
+const render1=render;render=function(){render1();drawMode()};
+show($('name').value?'add':'list');update();
 </script>
 </body>
 </html>
