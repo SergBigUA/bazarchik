@@ -120,7 +120,7 @@ function unitFor(n,g){const p=cat[key(n)],k=Object.keys(UNITS).find(x=>key(x)===
 let picked='';
 function prod(name,unit,group){return cat[key(name)]??={name,unit,group:group||groupOf(name)||'Другое',prices:{},photos:{}}}
 items.forEach(i=>{if(i.prices||i.photos){const p=prod(i.name,i.unit);Object.assign(p.prices,i.prices);Object.assign(p.photos,i.photos);delete i.prices;delete i.photos}});
-const save=()=>{try{localStorage.setItem('bazarchik',JSON.stringify({items,shops,cards,cat,hist,closed,meds,medHist,colors,pharm,links,groups:G}));$('msg').textContent=''}catch(e){$('msg').textContent='Не удалось сохранить: возможно, память занята фотографиями.'}};
+const save=()=>{try{localStorage.setItem('bazarchik',JSON.stringify({items,shops,cards,cat,hist,closed,meds,medHist,colors,pharm,links,groups:G}));$('msg').textContent='';return true}catch(e){$('msg').textContent='Не удалось сохранить: возможно, память занята фотографиями.';return false}};
 const num=v=>parseFloat(String(v).replace(',','.'));
 const eur=v=>v.toFixed(2).replace('.',',')+' €';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
@@ -290,20 +290,33 @@ fs.append(btn('Создать код',()=>{code.value=crypto.randomUUID()}),btn(
   if(!/^https:\/\/[\w.-]+\.(firebaseio\.com|firebasedatabase\.app)$/.test(u)||!/^[\w-]{20,}$/.test(c)){state.textContent='Проверьте адрес и код (не короче 20 знаков).';return}
   sy={url:u,code:c};put('baz-sync',sy);put('baz-base',{});sync()},'primary'),btn('Отключить',()=>{sy={};put('baz-sync',sy);state.textContent='Отключено.'}),state);
 const map=(a,f)=>Object.fromEntries(a.map(x=>[f(x),x]));
-function snap(){[...items,...meds].forEach(i=>i.id??=crypto.randomUUID());
-  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,s=>s),hist:map(hist,h=>h.date),meds:map(meds,x=>x.id),medHist:map(medHist,h=>h.date),pharm:map(pharm,x=>x),links:map(links,l=>l.url),groups:G,colors,cards,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
-function merge(base,loc,rem){const out={};for(const sec in loc){out[sec]={};const b=base[sec]||{},l=loc[sec],r=rem[sec]||b;
-  for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const v=J(l[k])!==J(b[k])?l[k]:r[k];if(v!==undefined)out[sec][k]=v}}return out}
+const hash=v=>{if(v===undefined)return;const t=J(v);let h=2166136261;for(let k=0;k<t.length;k++)h=Math.imul(h^t.charCodeAt(k),16777619);return t.length+':'+(h>>>0)};
+function snap(){[...items,...meds].forEach(i=>i.id??=crypto.randomUUID());const photos={};
+  Object.entries(cat).forEach(([k,p])=>Object.entries(p.photos||{}).forEach(([sh,img])=>photos[k+'|'+sh]=img));
+  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,x=>x),hist:map(hist,h=>h.date),meds:map(meds,x=>x.id),medHist:map(medHist,h=>h.date),pharm:map(pharm,x=>x),links:map(links,l=>l.url),groups:G,colors,cards,photos,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
+const hashes=m=>({v:2,...Object.fromEntries(Object.entries(m).map(([sec,o])=>[sec,Object.fromEntries(Object.entries(o).map(([k,v])=>[k,hash(v)]))]))});
+function baseNow(){const b=load('baz-base');return b.v===2?b:hashes(b)}
+function merge(base,loc,rem){const out={};for(const sec in loc){const b=base[sec]||{},l=loc[sec],r=rem[sec];if(!r){out[sec]=l;continue}out[sec]={};
+  for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const v=hash(l[k])!==b[k]?l[k]:r[k];if(v!==undefined)out[sec][k]=v}}return out}
+const dirty=(b,l)=>Object.keys(l).some(sec=>{const x=b[sec]||{};return Object.keys({...x,...l[sec]}).some(k=>hash(l[sec][k])!==x[k])});
 function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);meds=Object.values(m.meds);medHist=Object.values(m.medHist);pharm=Object.keys(m.pharm);links=Object.values(m.links);colors=m.colors;cards=m.cards||{};
   Object.keys(G).forEach(k=>delete G[k]);Object.assign(G,m.groups);G['Другое']??=[];
-  cat=Object.fromEntries(Object.entries(m.cat).map(([k,p])=>[k,{...p,prices:p.prices||{},photos:cat[k]?.photos||{}}]));update();if($('cards').open)card()}
+  cat=Object.fromEntries(Object.entries(m.cat).map(([k,p])=>[k,{...p,prices:p.prices||{},photos:{}}]));
+  Object.entries(m.photos).forEach(([key2,img])=>{const at=key2.lastIndexOf('|'),p=cat[key2.slice(0,at)];if(p)p.photos[key2.slice(at+1)]=img});
+  update();if($('cards').open)card()}
+async function get(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;return r.json()}
+async function send(u,v){const r=await fetch(u,{method:'PUT',body:J(v)});if(!r.ok)throw 0}
 async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(document.activeElement?.tagName))return;busy=true;
-  try{const u=sy.url+'/families/'+sy.code+'.json',r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;const t=await r.json();
-    const loc=snap(),m=merge(load('baz-base'),loc,t?JSON.parse(t):{});if(J(m)!==J(loc))apply(m);
-    if(J(m)!==(t?J(JSON.parse(t)):'')){const w=await fetch(u,{method:'PUT',body:J(J(m))});if(!w.ok)throw 0}
-    put('baz-base',m);state.textContent='Синхронизировано в '+new Date().toLocaleTimeString('ru')}
+  try{const u=sy.url+'/families/'+sy.code+'.json',vu=sy.url+'/families/'+sy.code+'-v.json';let stamp=await get(vu);
+    if(!stamp||stamp!==sy.seen||dirty(baseNow(),snap())){
+      const t=await get(u),rem=t?JSON.parse(t):{},loc=snap(),m=merge(baseNow(),loc,rem);
+      if(J(m)!==J(loc))apply(m);
+      if(J(m)!==J(rem)){await send(u,J(m));stamp=crypto.randomUUID();await send(vu,stamp)}
+      if(save()){put('baz-base',hashes(m));sy.seen=stamp;put('baz-sync',sy)}}
+    state.textContent='Синхронизировано в '+new Date().toLocaleTimeString('ru')}
   catch(e){state.textContent='Синхронизация не удалась. Проверьте интернет, адрес и правила базы.'}busy=false}
-setInterval(sync,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+let timer;const update0=update;update=function(){update0();clearTimeout(timer);timer=setTimeout(sync,1500)};
+setInterval(()=>{if(!document.hidden)sync()},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 function drawCard(box,d){
   if(d.num&&d.type==='qr'&&window.QRCode){const q=el('div','','qr');box.append(q);new QRCode(q,{text:d.num,width:600,height:600})}
   else if(d.num&&d.type!=='qr'&&window.JsBarcode){const v=document.createElementNS('http://www.w3.org/2000/svg','svg');box.append(v);try{JsBarcode(v,d.num,{format:d.fmt||'CODE128',height:140,width:3,margin:20,background:'#fff'})}catch(e){v.remove()}}
