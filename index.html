@@ -57,12 +57,16 @@ h1 i+i{animation-delay:.5s}
 @keyframes roll{from{transform:translateX(-4px) rotate(-8deg)}to{transform:translateX(14px) rotate(6deg)}}
 @keyframes hop{from{transform:translateY(5px) rotate(-10deg)}to{transform:translateY(-6px) rotate(10deg)}}
 @media (prefers-reduced-motion:reduce){h1 span,h1 i{animation:none!important}}
+.totals{background:linear-gradient(100deg,#6a1b9a,#1565c0);color:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.totals b{display:block;font-size:1.6rem}
+.totals small{color:#fff}
 </style>
 </head>
 <body>
 <main>
 <div class="awning"></div>
 <h1><span aria-hidden="true">🛒</span>Базарчик<span><i aria-hidden="true">🛍️</i><i aria-hidden="true">💶</i></span></h1>
+<div id="totals" class="totals" aria-live="polite"></div>
 <div id="lists"></div>
 <div class="row"><button id="opencards" class="primary grow">💳 Скидочные карты</button></div>
 <div class="chips" id="shopf"></div>
@@ -78,7 +82,7 @@ h1 i+i{animation-delay:.5s}
 </details>
 <small id="msg" role="status"></small>
 <details class="win" style="--w:#00838f" id="prices"><summary>💶 Где дешевле: товары и цены</summary><div id="catalog"></div></details>
-<details class="win" style="--w:#2e7d32"><summary>💊 Аптека</summary><div class="row"><input id="mname" class="grow" placeholder="Название" aria-label="Лекарство"></div><div class="row"><input id="mqty" class="grow" inputmode="numeric" value="1" aria-label="Количество"><input id="mprice" inputmode="decimal" placeholder="Цена €" aria-label="Цена" style="width:90px"><button id="madd" class="primary">Добавить</button></div><div id="meds"></div></details>
+<details class="win" style="--w:#2e7d32"><summary>💊 Аптека</summary><div class="row"><input id="mname" class="grow" placeholder="Название" aria-label="Лекарство"></div><div class="row"><select id="mph" class="grow" aria-label="Аптека"></select></div><div class="row"><input id="newph" class="grow" placeholder="Другая аптека" aria-label="Другая аптека"><button id="addph">Добавить аптеку</button></div><div class="row"><input id="mqty" class="grow" inputmode="numeric" value="1" aria-label="Количество"><input id="mprice" inputmode="decimal" placeholder="Цена €" aria-label="Цена" style="width:90px"><button id="madd" class="primary">Добавить</button></div><div id="meds"></div></details>
 <details class="win" style="--w:#e65100"><summary>📅 Архив покупок</summary><div id="history"></div></details>
 <details class="win" style="--w:#6a1b9a"><summary>💊 Архив аптеки</summary><div id="medhist"></div></details>
 <details class="win" style="--w:#1565c0"><summary>⚙️ Настройки</summary>
@@ -95,7 +99,7 @@ const G={'Молочное и яйца':['Молоко','Масло','Сыр','�
 const UNITS={Картофель:'кг',Помидоры:'кг',Огурцы:'кг',Лук:'кг',Морковь:'кг',Яблоки:'кг',Бананы:'кг',Молоко:'л',Вода:'л',Сок:'л'};
 let D={};try{D=JSON.parse(localStorage.getItem('bazarchik'))||{}}catch(e){}
 let items=D.items||[],shops=D.shops||['Maxima','Iki','Norfa','Lidl','Рынок'],cards=D.cards||{},cat=D.cat||{},hist=D.hist||[],closed=D.closed||[],cur=shops[0];
-let meds=D.meds||[],medHist=D.medHist||[],colors=D.colors||{},shopF='',catF='';
+let pharm=D.pharm||['Eurovaistinė','Camelia','Gintarinė vaistinė','Benu'],meds=D.meds||[],medHist=D.medHist||[],colors=D.colors||{},shopF='',catF='';
 if(D.groups){Object.keys(G).forEach(k=>delete G[k]);Object.assign(G,D.groups)}
 const color=s=>colors[s]||COL[shops.indexOf(s)%COL.length]||'#0a7a32';
 const gr=n=>{const g=cat[key(n)]?.group;return G[g]?g:'Другое'};
@@ -108,7 +112,7 @@ function unitFor(n,g){const p=cat[key(n)],k=Object.keys(UNITS).find(x=>key(x)===
 let picked='';
 function prod(name,unit,group){return cat[key(name)]??={name,unit,group:group||groupOf(name)||'Другое',prices:{},photos:{}}}
 items.forEach(i=>{if(i.prices||i.photos){const p=prod(i.name,i.unit);Object.assign(p.prices,i.prices);Object.assign(p.photos,i.photos);delete i.prices;delete i.photos}});
-const save=()=>{try{localStorage.setItem('bazarchik',JSON.stringify({items,shops,cards,cat,hist,closed,meds,medHist,colors,groups:G}));$('msg').textContent=''}catch(e){$('msg').textContent='Не удалось сохранить: возможно, память занята фотографиями.'}};
+const save=()=>{try{localStorage.setItem('bazarchik',JSON.stringify({items,shops,cards,cat,hist,closed,meds,medHist,colors,pharm,groups:G}));$('msg').textContent=''}catch(e){$('msg').textContent='Не удалось сохранить: возможно, память занята фотографиями.'}};
 const num=v=>parseFloat(String(v).replace(',','.'));
 const eur=v=>v.toFixed(2).replace('.',',')+' €';
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
@@ -174,7 +178,7 @@ function render(){
       const got=mine.filter(i=>i.done);hist.push({date:new Date().toISOString(),shop:s,items:got.map(i=>({name:i.name,qty:i.qty,unit:i.unit,g:gr(i.name),v:price(i.name,s)?.v}))});
       items=items.filter(i=>!got.includes(i));update()},'primary'));
     L.append(d)});
-  if(!items.length)L.append(el('p','Список пуст. Добавьте товар ниже.'));
+  if(!items.length&&!meds.length)L.append(el('p','Список пуст. Добавьте товар ниже.'));
   const C=$('catalog');C.replaceChildren();
   Object.values(cat).sort((a,b)=>a.name.localeCompare(b.name,'ru')).forEach(p=>{const b=best(p.name),d=fold(p.name+(b?': '+b.s+' '+eur(b.p.v):''),'p'+key(p.name));shops.forEach(s=>d.append(priceRow(p,s)));C.append(d)});
   const S=$('myshops');S.replaceChildren();
@@ -202,11 +206,19 @@ function render(){
   const M=$('meds');M.replaceChildren();
   meds.forEach(x=>{const r=el('div','','row'),b=el('input'),pr=el('input');b.type='checkbox';b.checked=x.done;b.setAttribute('aria-label','Куплено');b.onchange=()=>{x.done=b.checked;update()};
     pr.inputMode='decimal';pr.style.width='80px';pr.value=x.v?String(x.v).replace('.',','):'';pr.placeholder='€';pr.setAttribute('aria-label','Цена '+x.name);pr.onchange=async()=>{const v=num(pr.value)||0;if(!x.v||v===x.v||await ask(x.name+': изменить цену '+eur(x.v)+' на '+eur(v)+'?'))x.v=v;update()};
-    r.append(b,el('span',x.name+' × '+x.qty,'grow'),pr,sure('✕',()=>{meds.splice(meds.indexOf(x),1);update()}));M.append(r)});
+    r.append(b,el('span',x.name+' × '+x.qty+(x.ph?', '+x.ph:''),'grow'),pr,sure('✕',()=>{meds.splice(meds.indexOf(x),1);update()}));M.append(r)});
   if(meds.length)M.append(el('b','Итого: '+eur(total(meds))));
   if(meds.some(x=>x.done))M.append(btn('✅ Завершить покупки',()=>{medHist.push({date:new Date().toISOString(),items:meds.filter(x=>x.done)});meds=meds.filter(x=>!x.done);update()},'primary'));
   const MH=$('medhist');MH.replaceChildren();
   Object.entries(by(medHist,h=>month(h.date))).reverse().forEach(([m,v])=>{const all=v.flatMap(h=>h.items),d=fold(m+': '+eur(total(all)),'a'+m);all.forEach(i=>d.append(el('small',i.name+' × '+i.qty+(i.v?', '+eur(i.v):''))));MH.append(d)});
+  const ph=$('mph').value;$('mph').replaceChildren(...pharm.map(x=>new Option(x,x)));if(pharm.includes(ph))$('mph').value=ph;
+  if(!shopF&&!catF)Object.entries(by(meds,x=>x.ph||'Аптека')).forEach(([name,l])=>{const d=fold('💊 '+name+' ('+l.length+'), '+eur(total(l)),'ph:'+name,'list');d.style.setProperty('--c','#2e7d32');const ul=el('ul');
+    l.forEach(x=>{const li=el('li','',x.done?'done':''),r=el('div','','row'),b=el('input'),info=el('div','','grow');b.type='checkbox';b.checked=x.done;b.setAttribute('aria-label','Куплено');b.onchange=()=>{x.done=b.checked;update()};
+      info.append(el('b',x.name),el('small',x.qty+' шт'+(x.v?', '+eur(x.v):', нет цены')));r.append(b,info,sure('✕',()=>{meds.splice(meds.indexOf(x),1);update()}));li.append(r);ul.append(li)});d.append(ul);
+    if(l.some(x=>x.done))d.append(btn('✅ Завершить покупки',()=>{const got=l.filter(x=>x.done);medHist.push({date:new Date().toISOString(),items:got});meds=meds.filter(x=>!got.includes(x));update()},'primary'));L.append(d)});
+  const all=[...items.map(i=>{const sh=i.at||best(i.name)?.s||shops[0];return{qty:i.qty,done:i.done,v:price(i.name,sh)?.v}}),...meds],now=month(new Date());
+  const spent=total([...hist,...medHist].filter(h=>month(h.date)===now).flatMap(h=>h.items)),none=all.filter(x=>!x.v).length;
+  $('totals').replaceChildren(el('span','Сумма всех покупок в списках'),el('b',eur(total(all))),el('small','Отмечено: '+eur(total(all.filter(x=>x.done)))+'. Куплено за этот месяц: '+eur(spent)+(none?'. Без цены: '+none:'')));
   $('known').replaceChildren(...[...new Set([...Object.values(cat).filter(p=>!catF||gr(p.name)===catF).map(p=>p.name),...(catF?G[catF]:Object.values(G).flat())])].map(n=>new Option(n,n)));
   const at=$('at').value;$('at').replaceChildren(new Option('Магазин: где дешевле',''),...shops.map(s=>new Option(s,s)));$('at').value=shops.includes(at)?at:'';
 }
@@ -237,7 +249,8 @@ $('fphoto').append(fl);
 $('group').onchange=()=>{catF=$('group').value;picked='';$('name').value='';hint();update()};
 $('name').oninput=hint;
 $('oadd').onclick=async()=>{const n=$('oname').value.trim(),v=num($('oprice').value);if(!n)return;const p=prod(n,unitFor(n),'Другое');p.group='Другое';if(v>0)await setPrice(p,$('oshop').value,v,false);$('oname').value=$('oprice').value='';update()};
-$('madd').onclick=()=>{const name=$('mname').value.trim(),qty=num($('mqty').value);if(!name||!(qty>0))return;meds.push({name,qty,v:num($('mprice').value)||0,done:false});$('mname').value=$('mprice').value='';$('mqty').value=1;update()};
+$('madd').onclick=()=>{const name=$('mname').value.trim(),qty=num($('mqty').value);if(!name||!(qty>0))return;meds.push({name,qty,ph:$('mph').value,v:num($('mprice').value)||0,done:false});$('mname').value=$('mprice').value='';$('mqty').value=1;update()};
+$('addph').onclick=()=>{const v=$('newph').value.trim();if(!v)return;if(!pharm.includes(v))pharm.push(v);$('newph').value='';update();$('mph').value=v};
 $('addgroup').onclick=()=>{const v=$('ngroup').value.trim();if(!v||G[v])return;G[v]=[];$('ngroup').value='';update()};
 $('add').onclick=async()=>{const name=$('name').value.trim(),qty=num($('qty').value),unit=$('unit').value,v=num($('fprice').value),sh=$('at').value;if(!name||!(qty>0))return;
   if(v>0&&!sh){$('msg').textContent='Выберите магазин, чтобы записать цену.';return}
