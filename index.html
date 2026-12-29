@@ -270,12 +270,12 @@ fs.append(btn('Создать код',()=>{code.value=crypto.randomUUID()}),btn(
   sy={url:u,code:c};put('baz-sync',sy);put('baz-base',{});sync()},'primary'),btn('Отключить',()=>{sy={};put('baz-sync',sy);state.textContent='Отключено.'}),state);
 const map=(a,f)=>Object.fromEntries(a.map(x=>[f(x),x]));
 function snap(){items.forEach(i=>i.id??=crypto.randomUUID());
-  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,s=>s),hist:map(hist,h=>h.date),groups:G,colors,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
+  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,s=>s),hist:map(hist,h=>h.date),groups:G,colors,cards,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
 function merge(base,loc,rem){const out={};for(const sec in loc){out[sec]={};const b=base[sec]||{},l=loc[sec],r=rem[sec]||{};
   for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const v=J(l[k])!==J(b[k])?l[k]:r[k];if(v!==undefined)out[sec][k]=v}}return out}
-function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);colors=m.colors;
+function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);colors=m.colors;cards=m.cards||{};
   Object.keys(G).forEach(k=>delete G[k]);Object.assign(G,m.groups);G['Другое']??=[];
-  cat=Object.fromEntries(Object.entries(m.cat).map(([k,p])=>[k,{...p,prices:p.prices||{},photos:cat[k]?.photos||{}}]));update()}
+  cat=Object.fromEntries(Object.entries(m.cat).map(([k,p])=>[k,{...p,prices:p.prices||{},photos:cat[k]?.photos||{}}]));update();if($('cards').open)card()}
 async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(document.activeElement?.tagName))return;busy=true;
   try{const u=sy.url+'/families/'+sy.code+'.json',r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;const t=await r.json();
     const loc=snap(),m=merge(load('baz-base'),loc,t?JSON.parse(t):{});if(J(m)!==J(loc))apply(m);
