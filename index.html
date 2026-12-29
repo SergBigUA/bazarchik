@@ -251,5 +251,46 @@ $('closecards').onclick=()=>$('cards').close();
 update();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
+<script>
+const J=JSON.stringify,load=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}},put=(k,v)=>{try{localStorage.setItem(k,J(v))}catch(e){$('msg').textContent='Не удалось сохранить настройки.'}};
+let sy=load('baz-sync'),pc=load('baz-price'),busy=false;
+const box=$('newshop').closest('.win');
+function section(t){const d=el('details');d.append(el('summary',t));box.append(d);return d}
+function input(d,t,v){const i=el('input');i.placeholder=t;i.setAttribute('aria-label',t);i.value=v||'';i.style.cssText='width:100%;margin:4px 0';d.append(i);return i}
+// backup
+const bk=section('💾 Резервная копия');
+bk.append(btn('Сохранить в файл',()=>{save();const a=el('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem('bazarchik')||'{}'],{type:'application/json'}));a.download='bazarchik-'+new Date().toISOString().slice(0,10)+'.json';a.click()},'primary'));
+const file=el('input'),lab=el('label','Восстановить из файла','file');file.type='file';file.accept='.json,application/json';file.hidden=true;lab.append(file);bk.append(lab);
+file.onchange=async()=>{try{const d=JSON.parse(await file.files[0].text());if(!Array.isArray(d.items)||!Array.isArray(d.shops))throw 0;
+  if(await ask('Заменить все данные на этом телефоне данными из файла?')){localStorage.setItem('bazarchik',J(d));localStorage.removeItem('baz-base');location.reload()}}catch(e){$('msg').textContent='Этот файл не удалось восстановить.'}file.value=''};
+// family sync
+const fs=section('👨‍👩‍👧 Семейная синхронизация'),url=input(fs,'Адрес базы Firebase',sy.url),code=input(fs,'Семейный код',sy.code),state=el('small');
+fs.append(btn('Создать код',()=>{code.value=crypto.randomUUID()}),btn('Подключить',()=>{const u=url.value.trim().replace(/\/+$/,''),c=code.value.trim();
+  if(!/^https:\/\/[\w.-]+\.(firebaseio\.com|firebasedatabase\.app)$/.test(u)||!/^[\w-]{20,}$/.test(c)){state.textContent='Проверьте адрес и код (не короче 20 знаков).';return}
+  sy={url:u,code:c};put('baz-sync',sy);put('baz-base',{});sync()},'primary'),btn('Отключить',()=>{sy={};put('baz-sync',sy);state.textContent='Отключено.'}),state);
+const map=(a,f)=>Object.fromEntries(a.map(x=>[f(x),x]));
+function snap(){items.forEach(i=>i.id??=crypto.randomUUID());
+  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,s=>s),hist:map(hist,h=>h.date),groups:G,colors,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
+function merge(base,loc,rem){const out={};for(const sec in loc){out[sec]={};const b=base[sec]||{},l=loc[sec],r=rem[sec]||{};
+  for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const v=J(l[k])!==J(b[k])?l[k]:r[k];if(v!==undefined)out[sec][k]=v}}return out}
+function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);colors=m.colors;
+  Object.keys(G).forEach(k=>delete G[k]);Object.assign(G,m.groups);G['Другое']??=[];
+  cat=Object.fromEntries(Object.entries(m.cat).map(([k,p])=>[k,{...p,prices:p.prices||{},photos:cat[k]?.photos||{}}]));update()}
+async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(document.activeElement?.tagName))return;busy=true;
+  try{const u=sy.url+'/families/'+sy.code+'.json',r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;const t=await r.json();
+    const loc=snap(),m=merge(load('baz-base'),loc,t?JSON.parse(t):{});if(J(m)!==J(loc))apply(m);
+    if(J(m)!==(t?J(JSON.parse(t)):'')){const w=await fetch(u,{method:'PUT',body:J(J(m))});if(!w.ok)throw 0}
+    put('baz-base',m);state.textContent='Синхронизировано в '+new Date().toLocaleTimeString('ru')}
+  catch(e){state.textContent='Синхронизация не удалась. Проверьте интернет, адрес и правила базы.'}busy=false}
+setInterval(sync,20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+// price by link
+const ps=section('🔗 Цены по ссылкам'),wk=input(ps,'Адрес вашей функции (Cloudflare Worker)',pc.url);wk.onchange=()=>{pc={url:wk.value.trim()};put('baz-price',pc)};
+const row0=priceRow;
+priceRow=function(p,s){const b=row0(p,s);if(s==='Рынок')return b;const i=input(b,'Ссылка на товар в '+s,p.links?.[s]);i.onchange=()=>{(p.links??={})[s]=i.value.trim();save()};
+  b.append(btn('Обновить цену по ссылке',async()=>{const l=p.links?.[s];if(!pc.url||!l){$('msg').textContent='Нужны ссылка на товар и адрес функции в настройках.';return}
+    $('msg').textContent='Запрашиваю цену…';try{const r=await fetch(pc.url+'?url='+encodeURIComponent(l)),d=await r.json();if(!(d.price>0))throw 0;$('msg').textContent='';await setPrice(p,s,d.price,false,true);update()}
+    catch(e){$('msg').textContent='Цену получить не удалось, введите вручную.'}}));return b};
+update();sync();
+</script>
 </body>
 </html>
