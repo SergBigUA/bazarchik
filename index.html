@@ -140,7 +140,9 @@ body{padding-bottom:110px}
 </details>
 <dialog id="ask"><p id="asktext"></p><div class="row"><button id="yes" class="primary grow">Да</button><button id="no" class="grow">Нет</button></div></dialog>
 <dialog id="big"><div id="bigbox"></div><div class="row"><button id="bigclose" class="primary grow">Закрыть</button></div></dialog>
-<dialog id="cards"><div class="row"><b class="grow">Скидочные карты</b><button id="closecards">Закрыть</button></div><div class="chips" id="cardshops"></div><div class="row"><input id="ncard" class="grow" placeholder="Любая другая карта" aria-label="Название новой карты"><button id="addcard">➕ Карта</button></div><div id="card"></div></dialog>
+<dialog id="cards"><div class="row"><b class="grow">Скидочные карты</b><button id="closecards">Закрыть</button></div><details class="win" style="--w:#2e7d32" open><summary>✅ Магазины с картами</summary><div class="chips" id="cardshops"></div></details>
+<details class="win" style="--w:#546e7a"><summary>➖ Магазины без карт</summary><div class="chips" id="nocards"></div></details>
+<details class="win" style="--w:#5e35b1" id="cardset"><summary>⚙️ Добавить и настроить</summary><div class="row"><select id="cpick" class="grow" aria-label="Магазин или карта"></select></div><div class="row"><input id="ncard" class="grow" placeholder="Любая другая карта" aria-label="Название новой карты"><button id="addcard">➕ Карта</button></div><div id="card"></div></details></dialog>
 <dialog id="mode"><div class="row"><select id="mshop" class="grow" aria-label="Магазин"></select><button id="mcard">💳 Карта</button></div><div id="mlist"></div><button id="mclose">✖ Закрыть</button></dialog>
 <dialog id="pdlg"><p id="ptext"></p><input id="pval" inputmode="decimal" placeholder="Цена €" aria-label="Цена" style="width:100%"><div class="row"><button id="psave" class="primary grow">Сохранить</button><button id="pskip" class="grow">Позже</button></div></dialog>
 <div id="undo" role="status" hidden><span>Убрано из списка</span><button id="undobtn">↩ Отменить</button></div>
@@ -294,9 +296,13 @@ function render(){
   const at=$('at').value;$('at').replaceChildren(new Option('Магазин: где дешевле',''),...shops.map(s=>new Option(s,s)));$('at').value=shops.includes(at)?at:'';
 }
 function card(){
-  const names=[...new Set([...shops,...Object.keys(cards)])];if(!names.includes(cur))cur=names[0];
-  $('cardshops').replaceChildren(...names.map((s,k)=>{const b=btn(s,()=>{cur=s;card();if(cards[s]?.num||cards[s]?.img)showBig(s)});b.style.setProperty('--c',COL[k%COL.length]);b.setAttribute('aria-pressed',s===cur);return b}));
-  const box=$('card');box.replaceChildren();const s=cur,d=cards[s]||{};
+  const names=[...new Set([...shops,...Object.keys(cards)])];if(!names.includes(cur))cur='';
+  const has=n=>!!(cards[n]?.num||cards[n]?.img),chip=(n,f)=>{const b=btn(n,f);b.style.setProperty('--c',COL[names.indexOf(n)%COL.length]);b.setAttribute('aria-pressed',n===cur);return b};
+  const withCard=names.filter(has),without=names.filter(n=>!has(n));
+  $('cardshops').replaceChildren(...(withCard.length?withCard.map(n=>chip(n,()=>showBig(n))):[el('small','Карт пока нет.')]));
+  $('nocards').replaceChildren(...without.map(n=>chip(n,()=>{cur=n;$('cardset').open=true;card();$('cardset').scrollIntoView()})));
+  $('cpick').replaceChildren(new Option('Выберите магазин или карту',''),...names.map(n=>new Option(n,n)));$('cpick').value=cur;
+  const box=$('card');box.replaceChildren();const s=cur,d=cards[s]||{};if(!s)return;
   const put=o=>{const x={...cards[s],...o};if(x.num||x.img||x.app||x.custom)cards[s]=x;else delete cards[s];update();card()};
   if(d.num||d.img){const view=el('div');drawCard(view,d);view.onclick=()=>showBig(s);swipe(view,s,card);box.append(view,btn('🔎 Открыть крупно',()=>showBig(s),'primary'))}
   else box.append(el('p','Карта ещё не добавлена.'));
@@ -478,6 +484,12 @@ function drawPh(){phList.replaceChildren(...links.filter(l=>l.ph).map(l=>{const 
 try{if(!localStorage.getItem('baz-ph')){[['Eurovaistinė','https://www.eurovaistine.lt/'],['Camelia','https://camelia.lt/'],['Gintarinė vaistinė','https://www.gintarine.lt/'],['Benu','https://www.benu.lt/']].forEach(([t,u])=>{if(!links.some(l=>l.url===u))links.push({title:t,url:u,ph:1,shop:t})});localStorage.setItem('baz-ph','1')}}catch(e){}
 const render3=render;render=function(){render3();drawPh()};
 update();
+</script>
+<script>
+$('cpick').onchange=()=>{cur=$('cpick').value;card()};
+const openCards2=$('opencards').onclick;$('opencards').onclick=()=>{cur='';$('cardset').open=false;openCards2()};
+// hide the pharmacy windows outside their own tab
+show($('name').value?'add':'list');
 </script>
 </body>
 </html>
