@@ -309,7 +309,7 @@ function card(){
   $('nocards').replaceChildren(...without.map(n=>chip(n,()=>{cur=n;$('cardset').open=true;card();$('cardset').scrollIntoView()})));
   $('cpick').replaceChildren(new Option('Выберите магазин или карту',''),...names.map(n=>new Option(n,n)));$('cpick').value=cur;
   const box=$('card');box.replaceChildren();const s=cur,d=cards[s]||{};if(!s)return;
-  const put=o=>{const x={...cards[s],...o};if(x.num||x.img||x.app||x.custom)cards[s]=x;else delete cards[s];update();card()};
+  const put=o=>{const x={...cards[s],...o,t:Date.now()};if(x.num||x.img||x.app||x.custom)cards[s]=x;else delete cards[s];update();card()};
   if(d.num||d.img){const view=el('div');drawCard(view,d);view.onclick=()=>showBig(s);swipe(view,s,card);box.append(view,btn('🔎 Открыть крупно',()=>showBig(s),'primary'))}
   else box.append(el('p','Карта ещё не добавлена.'));
   const scan=async(u,im)=>{let n;try{n=(await new BarcodeDetector().detect(im))[0]}catch(e){}
@@ -381,11 +381,13 @@ function oldPrices(rem){if(rem.prices||!rem.cat)return rem;const prices={};Objec
 const hashes=m=>({v:2,...Object.fromEntries(Object.entries(m).map(([sec,o])=>[sec,Object.fromEntries(Object.entries(o).map(([k,v])=>[k,hash(v)]))]))});
 function baseNow(){const b=load('baz-base2');return b.v===2?b:hashes(b)}
 function merge(base,loc,remote){const rem=oldPrices(remote),out={},del={...rem.del};
+  Object.entries(load('baz-del')).forEach(([id,t])=>{if(!(del[id]>t))del[id]=t});
   for(const sec in loc){const b=base[sec]||{},l=loc[sec],r=rem[sec]||{},first=!base[sec]&&['groups','pop','shops','colors'].includes(sec)&&Object.keys(r).length;out[sec]={};
     for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const id=sec+'|'+k;let v;
-      if(sec==='prices'&&l[k]&&r[k]){v=union(r[k],l[k]);delete del[id]}
+      if(sec==='cards'&&del[id]&&(b[k]===undefined||hash(l[k])===b[k]||l[k]?.t>del[id]||!l[k])){v=[l[k],r[k]].filter(x=>x?.t>del[id]).sort((x,y)=>y.t-x.t)[0];if(v)delete del[id]}
+      else if(sec==='prices'&&l[k]&&r[k]){v=union(r[k],l[k]);delete del[id]}
       else if(first)v=r[k]??(del[id]?undefined:l[k]);
-      else if(hash(l[k])!==b[k]){v=l[k];if(v===undefined)del[id]=1;else delete del[id]}
+      else if(hash(l[k])!==b[k]){v=l[k];if(v===undefined)del[id]=sec==='cards'?Date.now():1;else delete del[id]}
       else v=del[id]?undefined:r[k]??l[k];
       if(v!==undefined)out[sec][k]=v}}
   out.del=del;return out}
@@ -404,7 +406,7 @@ async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(docum
       const t=await get(u),rem=t?JSON.parse(t):{},loc=snap(),m=merge(baseNow(),loc,rem);
       const{del,...data}=m;if(J(data)!==J(loc))apply(m);
       if(J(m)!==J(rem)){await send(u,J(m));stamp=crypto.randomUUID();await send(vu,stamp)}
-      if(save()){put('baz-base2',hashes(data));sy.seen=stamp;put('baz-sync',sy)}}
+      if(save()){put('baz-base2',hashes(data));put('baz-del',Object.fromEntries(Object.entries(del).filter(([id])=>id.startsWith('cards|'))));sy.seen=stamp;put('baz-sync',sy)}}
     state.textContent='Синхронизировано в '+new Date().toLocaleTimeString('ru')}
   catch(e){state.textContent='Синхронизация не удалась. Проверьте интернет, адрес и правила базы.'}busy=false}
 let timer;const update0=update;update=function(){update0();clearTimeout(timer);timer=setTimeout(sync,1500)};
@@ -489,7 +491,7 @@ show($('name').value?'add':'list');update();
 </script>
 <script>
 $('group').parentElement.hidden=true;
-$('addcard').onclick=()=>{const n=$('ncard').value.trim();if(!n)return;if(!shops.includes(n))cards[n]??={custom:true};cur=n;$('ncard').value='';update();card()};
+$('addcard').onclick=()=>{const n=$('ncard').value.trim();if(!n)return;if(!shops.includes(n))cards[n]??={custom:true,t:Date.now()};cur=n;$('ncard').value='';update();card()};
 const openCards=$('opencards').onclick;$('opencards').onclick=()=>{openCards();$('cards').append($('msg'))};
 $('cards').addEventListener('close',()=>document.querySelector('main').append($('msg')));
 // pharmacy tab
