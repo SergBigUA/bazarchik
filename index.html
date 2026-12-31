@@ -106,6 +106,7 @@ body{padding-bottom:110px}
 #phcat{--w:#00838f}
 #phlinks .row{padding:8px;border-radius:14px;background:linear-gradient(100deg,#00695c,#1565c0)}
 #phlinks .row a{color:#fff}
+#bigbox svg{width:100%;height:auto}
 </style>
 </head>
 <body>
@@ -145,7 +146,7 @@ body{padding-bottom:110px}
 <details class="win" style="--w:#5e35b1" id="cardset"><summary>⚙️ Добавить и настроить</summary><div class="row"><select id="cpick" class="grow" aria-label="Магазин или карта"></select></div><div class="row"><input id="ncard" class="grow" placeholder="Любая другая карта" aria-label="Название новой карты"><button id="addcard">➕ Карта</button></div><div id="card"></div></details></dialog>
 <dialog id="mode"><div class="row"><select id="mshop" class="grow" aria-label="Магазин"></select><button id="mcard">💳 Карта</button></div><div id="mlist"></div><button id="mclose">✖ Закрыть</button></dialog>
 <dialog id="pdlg"><p id="ptext"></p><input id="pval" inputmode="decimal" placeholder="Цена €" aria-label="Цена" style="width:100%"><div class="row"><button id="psave" class="primary grow">Сохранить</button><button id="pskip" class="grow">Позже</button></div></dialog>
-<dialog id="edit1"><b>Изменить товар</b><label>Название<input id="ename" style="width:100%"></label><label>Магазин<select id="eshop" style="width:100%"></select></label><div class="row"><label class="grow">Количество<input id="eqty" inputmode="decimal" style="width:100%"></label><label>Единица<select id="eunit" style="width:100%"><option>шт</option><option>кг</option><option>л</option></select></label></div><label>Цена, € (за единицу)<input id="eprice" inputmode="decimal" style="width:100%"></label><small id="eerr" role="alert"></small><div class="row"><button id="esave" class="primary grow">Сохранить</button><button id="ecancel" class="grow">Отмена</button></div></dialog>
+<dialog id="edit1"><b>Изменить товар</b><label>Название<input id="ename" style="width:100%"></label><label>Категория<select id="egroup" style="width:100%"></select></label><label>Магазин<select id="eshop" style="width:100%"></select></label><div class="row"><label class="grow">Количество<input id="eqty" inputmode="decimal" style="width:100%"></label><label>Единица<select id="eunit" style="width:100%"><option>шт</option><option>кг</option><option>л</option></select></label></div><label>Цена, € (за единицу)<input id="eprice" inputmode="decimal" style="width:100%"></label><small id="eerr" role="alert"></small><div class="row"><button id="esave" class="primary grow">Сохранить</button><button id="ecancel" class="grow">Отмена</button></div></dialog>
 <div id="undo" role="status" hidden><span>Убрано из списка</span><button id="undobtn">↩ Отменить</button></div>
 <nav id="nav"></nav>
 </main>
@@ -309,11 +310,13 @@ function card(){
   else box.append(el('p','Карта ещё не добавлена.'));
   const scan=async(u,im)=>{let n;try{n=(await new BarcodeDetector().detect(im))[0]}catch(e){}
     if(!n)$('msg').textContent='Код не распознан, сохранено фото карты.';
-    put(n?{num:n.rawValue,img:u,type:n.format==='qr_code'?'qr':'bar',fmt:{ean_13:'EAN13',ean_8:'EAN8',code_39:'CODE39'}[n.format]||''}:{img:u})};
+    const F={qr_code:'',code_128:'CODE128',ean_13:'EAN13',ean_8:'EAN8',code_39:'CODE39',upc_a:'UPC',itf:'ITF',codabar:'codabar'};
+    if(n&&!(n.format in F)){$('msg').textContent='Такой вид кода приложение нарисовать не умеет. Сохранено фото, показывайте его.';n=null}
+    put(n?{num:n.rawValue,img:u,type:n.format==='qr_code'?'qr':'bar',fmt:F[n.format]}:{img:u})};
   const gal=photo('🖼 Код из галереи или скриншота',scan);gal.querySelector('input').removeAttribute('capture');box.append(photo('📷 Сфотографировать карту или код',scan),gal);
   if(d.num)box.append(el('small','Проведите по коду пальцем влево или вправо: штрихкод ⇄ QR-код.'));
   const set=fold('⚙️ Настройки карты','card'),field=(k,t)=>{const i=el('input');i.value=d[k]||'';i.placeholder=t;i.setAttribute('aria-label',t);i.style.width='100%';i.onchange=()=>put({[k]:i.value.trim()});set.append(i)};
-  const ty=el('select');ty.setAttribute('aria-label','Тип кода');ty.style.width='100%';ty.append(new Option('Штрихкод','bar'),new Option('QR-код','qr'));ty.value=d.type||'bar';ty.onchange=()=>put({type:ty.value,fmt:''});set.append(ty);field('num','Номер карты или текст QR-кода');field('app','Ссылка на приложение (необязательно)');
+  const ty=el('select');ty.setAttribute('aria-label','Тип кода');ty.style.width='100%';ty.append(...[['Штрихкод: определить самому',''],['EAN-13','EAN13'],['CODE 128','CODE128'],['EAN-8','EAN8'],['UPC-A','UPC'],['ITF','ITF'],['CODE 39','CODE39'],['Codabar','codabar'],['QR-код','qr']].map(([t,v])=>new Option(t,v)));ty.value=d.type==='qr'?'qr':d.fmt||'';ty.onchange=()=>put(ty.value==='qr'?{type:'qr'}:{type:'bar',fmt:ty.value});set.append(ty);field('num','Номер карты или текст QR-кода');field('app','Ссылка на приложение (необязательно)');
   set.append(sure('Удалить карту',()=>{delete cards[s];update();card()}));
   box.append(set);
 }
@@ -369,7 +372,8 @@ function snap(){[...items,...meds].forEach(i=>i.id??=crypto.randomUUID());const 
   return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,x=>x),hist:map(hist,h=>h.date),meds:map(meds,x=>x.id),medHist:map(medHist,h=>h.date),pharm:map(pharm,x=>x),links:map(links,l=>l.url),groups:G,colors,cards,photos,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
 const hashes=m=>({v:2,...Object.fromEntries(Object.entries(m).map(([sec,o])=>[sec,Object.fromEntries(Object.entries(o).map(([k,v])=>[k,hash(v)]))]))});
 function baseNow(){const b=load('baz-base');return b.v===2?b:hashes(b)}
-function merge(base,loc,rem){const out={};for(const sec in loc){const b=base[sec]||{},l=loc[sec],r=rem[sec];if(!r){out[sec]=l;continue}out[sec]={};
+function merge(base,loc,rem){const out={};for(const sec in loc){const b=base[sec]||{},l=loc[sec],r=rem[sec];if(!r){out[sec]=l;continue}
+  if(!base[sec]&&['groups','shops','colors'].includes(sec)&&Object.keys(r).length){out[sec]=sec==='shops'?r:{...l,...r};continue}out[sec]={};
   for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const v=hash(l[k])!==b[k]?l[k]:r[k];if(v!==undefined)out[sec][k]=v}}return out}
 const dirty=(b,l)=>Object.keys(l).some(sec=>{const x=b[sec]||{};return Object.keys({...x,...l[sec]}).some(k=>hash(l[sec][k])!==x[k])});
 function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);meds=Object.values(m.meds);medHist=Object.values(m.medHist);pharm=Object.keys(m.pharm);links=Object.values(m.links);colors=m.colors;cards=m.cards||{};
@@ -391,10 +395,12 @@ async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(docum
 let timer;const update0=update;update=function(){update0();clearTimeout(timer);timer=setTimeout(sync,1500)};
 setInterval(()=>{if(!document.hidden)sync()},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 function swipe(node,s,redraw){let x=null;node.style.touchAction='pan-y';node.ontouchstart=e=>x=e.touches[0].clientX;
-  node.ontouchend=e=>{if(x===null||!cards[s]?.num||Math.abs(e.changedTouches[0].clientX-x)<50)return;e.preventDefault();cards[s]={...cards[s],type:cards[s].type==='qr'?'bar':'qr',fmt:''};save();redraw();update()}}
+  node.ontouchend=e=>{if(x===null||!cards[s]?.num||Math.abs(e.changedTouches[0].clientX-x)<50)return;e.preventDefault();cards[s]={...cards[s],type:cards[s].type==='qr'?'bar':'qr'};save();redraw();update()}}
+function guess(n){if(!/^(\d{8}|\d{12}|\d{13})$/.test(n))return'CODE128';const a=[...n].map(Number),check=a.pop(),sum=a.reverse().reduce((t,x,k)=>t+x*(k%2?1:3),0);
+  return(10-sum%10)%10!==check?'CODE128':{8:'EAN8',12:'UPC',13:'EAN13'}[n.length]}
 function drawCard(box,d){
   if(d.num&&d.type==='qr'&&window.QRCode){const q=el('div','','qr');box.append(q);new QRCode(q,{text:d.num,width:600,height:600})}
-  else if(d.num&&d.type!=='qr'&&window.JsBarcode){const v=document.createElementNS('http://www.w3.org/2000/svg','svg');box.append(v);try{JsBarcode(v,d.num,{format:d.fmt||'CODE128',height:140,width:3,margin:20,background:'#fff'})}catch(e){v.remove()}}
+  else if(d.num&&d.type!=='qr'&&window.JsBarcode){const v=document.createElementNS('http://www.w3.org/2000/svg','svg');box.append(v);try{JsBarcode(v,d.num,{format:d.fmt||guess(d.num),height:140,width:3,margin:20,background:'#fff'})}catch(e){v.remove();box.append(el('p','Этот номер не подходит для выбранного типа кода.'))}}
   if(d.img){const im=el('img');im.src=d.img;im.alt='Фото карты';if(!box.firstChild)box.append(im);else{const x=el('details');x.append(el('summary','Фото карты'),im);x.onclick=e=>e.stopPropagation();box.append(x)}}}
 function showBig(s){const b=$('bigbox');b.replaceChildren(el('b',s));const v=el('div');drawCard(v,cards[s]);b.append(v);swipe(v,s,()=>{v.replaceChildren();drawCard(v,cards[s])});$('big').showModal();navigator.wakeLock?.request('screen').then(l=>$('big').addEventListener('close',()=>l.release(),{once:true})).catch(()=>{})}
 $('bigclose').onclick=()=>$('big').close();
@@ -498,14 +504,14 @@ function editItem(item){
   const med=meds.includes(item),sh=$('eshop');item.id??=crypto.randomUUID();
   const names=med?[...new Set([...pharm,item.ph||'Аптека'])]:shops;
   sh.replaceChildren(...names.map(n=>new Option(n,n)));sh.value=med?item.ph||'Аптека':shopOf(item);
-  $('ename').value=item.name;$('eqty').value=fmt(item.qty);$('eunit').value=item.unit||'шт';$('eunit').parentElement.hidden=med;$('eerr').textContent='';
+  $('ename').value=item.name;$('eqty').value=fmt(item.qty);$('eunit').value=item.unit||'шт';$('eunit').parentElement.hidden=med;$('eerr').textContent='';$('egroup').replaceChildren(...Object.keys(G).map(g=>new Option(g,g)));$('egroup').value=gr(item.name);$('egroup').parentElement.hidden=med;
   const fill=()=>$('eprice').value=fmt(med?item.v:cat[key($('ename').value)]?.prices[sh.value]?.at(-1)?.v??cat[key(item.name)]?.prices[sh.value]?.at(-1)?.v);
   fill();sh.onchange=fill;$('ecancel').onclick=()=>$('edit1').close();
-  $('esave').onclick=async()=>{const name=$('ename').value.trim(),qty=num($('eqty').value),raw=$('eprice').value.trim(),v=num(raw),shop=sh.value,unit=$('eunit').value;
+  $('esave').onclick=async()=>{const name=$('ename').value.trim(),qty=num($('eqty').value),raw=$('eprice').value.trim(),v=num(raw),shop=sh.value,unit=$('eunit').value,group=$('egroup').value;
     if(!name||!(qty>0)||(raw&&!(v>0))){$('eerr').textContent='Проверьте название, количество и цену.';return}
     $('edit1').close();const x=(med?meds:items).find(y=>y.id===item.id);if(!x)return;
     if(med){if(raw&&x.v&&v!==x.v&&!await ask(name+': изменить цену '+eur(x.v)+' на '+eur(v)+'?'))return update();Object.assign(x,{name,qty,ph:shop,v:raw?v:x.v})}
-    else{const from=key(x.name),to=key(name),old=cat[from],isNew=!cat[to],p=prod(name,unit,old?.group);
+    else{const from=key(x.name),to=key(name),old=cat[from],isNew=!cat[to],p=prod(name,unit,group);p.group=group;
       if(isNew&&old&&from!==to){p.prices=old.prices;p.photos=old.photos;p.links=old.links}
       else if(from===to)p.name=name;
       p.unit=unit;p.u=1;x.name=p.name;x.qty=qty;x.unit=unit;x.at=shop;
