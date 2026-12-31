@@ -107,6 +107,10 @@ body{padding-bottom:110px}
 #phlinks .row{padding:8px;border-radius:14px;background:linear-gradient(100deg,#00695c,#1565c0)}
 #phlinks .row a{color:#fff}
 #bigbox svg{width:100%;height:auto}
+#setwin>details{margin:12px 0;border-radius:18px;background:var(--card);box-shadow:0 4px 12px #0003;overflow:hidden;border:2px solid var(--s)}
+#setwin>details>summary{background:var(--s);color:#fff;padding:14px;font-size:1.05rem}
+#setwin>details[open]{padding:0 8px 8px}
+#setwin>details[open]>summary{margin:0 -8px 8px}
 </style>
 </head>
 <body>
@@ -359,37 +363,42 @@ const bk=section('💾 Резервная копия');
 bk.append(btn('Сохранить в файл',()=>{save();const a=el('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem('bazarchik')||'{}'],{type:'application/json'}));a.download='bazarchik-'+new Date().toISOString().slice(0,10)+'.json';a.click()},'primary'));
 const file=el('input'),lab=el('label','Восстановить из файла','file');file.type='file';file.accept='.json,application/json';file.hidden=true;lab.append(file);bk.append(lab);
 file.onchange=async()=>{try{const d=JSON.parse(await file.files[0].text());if(!Array.isArray(d.items)||!Array.isArray(d.shops))throw 0;
-  if(await ask('Заменить все данные на этом телефоне данными из файла?')){localStorage.setItem('bazarchik',J(d));localStorage.removeItem('baz-base');location.reload()}}catch(e){$('msg').textContent='Этот файл не удалось восстановить.'}file.value=''};
+  if(await ask('Заменить все данные на этом телефоне данными из файла?')){localStorage.setItem('bazarchik',J(d));localStorage.removeItem('baz-base2');location.reload()}}catch(e){$('msg').textContent='Этот файл не удалось восстановить.'}file.value=''};
 // family sync
 const fs=section('👨‍👩‍👧 Семейная синхронизация'),url=input(fs,'Адрес базы Firebase',sy.url),code=input(fs,'Семейный код',sy.code),state=el('small');
 fs.append(btn('Создать код',()=>{code.value=crypto.randomUUID()}),btn('Подключить',()=>{const u=url.value.trim().replace(/\/+$/,''),c=code.value.trim();
   if(!/^https:\/\/[\w.-]+\.(firebaseio\.com|firebasedatabase\.app)$/.test(u)||!/^[\w-]{20,}$/.test(c)){state.textContent='Проверьте адрес и код (не короче 20 знаков).';return}
-  sy={url:u,code:c};put('baz-sync',sy);put('baz-base',{});sync()},'primary'),btn('Отключить',()=>{sy={};put('baz-sync',sy);state.textContent='Отключено.'}),state);
+  sy={url:u,code:c};put('baz-sync',sy);put('baz-base2',{});sync()},'primary'),btn('Отключить',()=>{sy={};put('baz-sync',sy);state.textContent='Отключено.'}),state);
 const map=(a,f)=>Object.fromEntries(a.map(x=>[f(x),x]));
 const hash=v=>{if(v===undefined)return;const t=J(v);let h=2166136261;for(let k=0;k<t.length;k++)h=Math.imul(h^t.charCodeAt(k),16777619);return t.length+':'+(h>>>0)};
 function snap(){[...items,...meds].forEach(i=>i.id??=crypto.randomUUID());const photos={};
   Object.entries(cat).forEach(([k,p])=>Object.entries(p.photos||{}).forEach(([sh,img])=>photos[k+'|'+sh]=img));
-  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,x=>x),hist:map(hist,h=>h.date),meds:map(meds,x=>x.id),medHist:map(medHist,h=>h.date),pharm:map(pharm,x=>x),links:map(links,l=>l.url),groups:G,colors,cards,photos,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
+  return JSON.parse(J({items:map(items,i=>i.id),shops:map(shops,x=>x),hist:map(hist,h=>h.date),meds:map(meds,x=>x.id),medHist:map(medHist,h=>h.date),pharm:map(pharm,x=>x),links:map(links,l=>l.url),groups:Object.fromEntries(Object.keys(G).map(g=>[g,1])),pop:Object.fromEntries(Object.entries(G).flatMap(([g,l])=>l.map(n=>[g+'|'+n,n]))),colors,cards,photos,cat:Object.fromEntries(Object.entries(cat).map(([k,p])=>[k,{...p,photos:{}}]))}))}
 const hashes=m=>({v:2,...Object.fromEntries(Object.entries(m).map(([sec,o])=>[sec,Object.fromEntries(Object.entries(o).map(([k,v])=>[k,hash(v)]))]))});
-function baseNow(){const b=load('baz-base');return b.v===2?b:hashes(b)}
-function merge(base,loc,rem){const out={};for(const sec in loc){const b=base[sec]||{},l=loc[sec],r=rem[sec];if(!r){out[sec]=l;continue}
-  if(!base[sec]&&['groups','shops','colors'].includes(sec)&&Object.keys(r).length){out[sec]=sec==='shops'?r:{...l,...r};continue}out[sec]={};
-  for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const v=hash(l[k])!==b[k]?l[k]:r[k];if(v!==undefined)out[sec][k]=v}}return out}
+function baseNow(){const b=load('baz-base2');return b.v===2?b:hashes(b)}
+function merge(base,loc,rem){const out={},del={...rem.del};
+  for(const sec in loc){const b=base[sec]||{},l=loc[sec],r=rem[sec]||{},first=!base[sec]&&['groups','pop','shops','colors'].includes(sec)&&Object.keys(r).length;out[sec]={};
+    for(const k of new Set([...Object.keys(r),...Object.keys(l),...Object.keys(b)])){const id=sec+'|'+k;let v;
+      if(first)v=r[k]??(del[id]?undefined:l[k]);
+      else if(hash(l[k])!==b[k]){v=l[k];if(v===undefined)del[id]=1;else delete del[id]}
+      else v=del[id]?undefined:r[k]??l[k];
+      if(v!==undefined)out[sec][k]=v}}
+  out.del=del;return out}
 const dirty=(b,l)=>Object.keys(l).some(sec=>{const x=b[sec]||{};return Object.keys({...x,...l[sec]}).some(k=>hash(l[sec][k])!==x[k])});
 function apply(m){items=Object.values(m.items);shops=Object.keys(m.shops);hist=Object.values(m.hist);meds=Object.values(m.meds);medHist=Object.values(m.medHist);pharm=Object.keys(m.pharm);links=Object.values(m.links);colors=m.colors;cards=m.cards||{};
-  Object.keys(G).forEach(k=>delete G[k]);Object.assign(G,m.groups);G['Другое']??=[];
+  Object.keys(G).forEach(k=>delete G[k]);Object.keys(m.groups).forEach(g=>G[g]=[]);G['Другое']??=[];Object.entries(m.pop).forEach(([k,n])=>G[k.slice(0,k.lastIndexOf('|'))]?.push(n));
   cat=Object.fromEntries(Object.entries(m.cat).map(([k,p])=>[k,{...p,prices:p.prices||{},photos:{}}]));
   Object.entries(m.photos).forEach(([key2,img])=>{const at=key2.lastIndexOf('|'),p=cat[key2.slice(0,at)];if(p)p.photos[key2.slice(at+1)]=img});
   update();if($('cards').open)card()}
 async function get(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;return r.json()}
 async function send(u,v){const r=await fetch(u,{method:'PUT',body:J(v)});if(!r.ok)throw 0}
 async function sync(){if(!sy.url||busy||$('ask').open||/INPUT|SELECT/.test(document.activeElement?.tagName))return;busy=true;
-  try{const u=sy.url+'/families/'+sy.code+'.json',vu=sy.url+'/families/'+sy.code+'-v.json';let stamp=await get(vu);
+  try{const u=sy.url+'/families/'+sy.code+'-2.json',vu=sy.url+'/families/'+sy.code+'-2v.json';let stamp=await get(vu);
     if(!stamp||stamp!==sy.seen||dirty(baseNow(),snap())){
       const t=await get(u),rem=t?JSON.parse(t):{},loc=snap(),m=merge(baseNow(),loc,rem);
-      if(J(m)!==J(loc))apply(m);
+      const{del,...data}=m;if(J(data)!==J(loc))apply(m);
       if(J(m)!==J(rem)){await send(u,J(m));stamp=crypto.randomUUID();await send(vu,stamp)}
-      if(save()){put('baz-base',hashes(m));sy.seen=stamp;put('baz-sync',sy)}}
+      if(save()){put('baz-base2',hashes(data));sy.seen=stamp;put('baz-sync',sy)}}
     state.textContent='Синхронизировано в '+new Date().toLocaleTimeString('ru')}
   catch(e){state.textContent='Синхронизация не удалась. Проверьте интернет, адрес и правила базы.'}busy=false}
 let timer;const update0=update;update=function(){update0();clearTimeout(timer);timer=setTimeout(sync,1500)};
@@ -519,6 +528,11 @@ function editItem(item){
       if(raw)await setPrice(p,shop,v,!!p.prices[shop]?.at(-1)?.c)}
     update()};
   $('edit1').showModal()}
+</script>
+<script>
+const setWin=$('newshop').closest('.win');setWin.id='setwin';
+const me1=el('details');me1.append(el('summary','👤 Моё имя'),setWin.querySelector('[aria-label^="Моё имя"]'));setWin.append(me1);
+[...setWin.querySelectorAll(':scope>details')].forEach((d,k)=>d.style.setProperty('--s',['#ad6800','#00796b','#1565c0','#6a1b9a','#c2185b'][k%5]));
 </script>
 </body>
 </html>
