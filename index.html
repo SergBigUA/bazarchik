@@ -145,6 +145,7 @@ body{padding-bottom:110px}
 <details class="win" style="--w:#5e35b1" id="cardset"><summary>⚙️ Добавить и настроить</summary><div class="row"><select id="cpick" class="grow" aria-label="Магазин или карта"></select></div><div class="row"><input id="ncard" class="grow" placeholder="Любая другая карта" aria-label="Название новой карты"><button id="addcard">➕ Карта</button></div><div id="card"></div></details></dialog>
 <dialog id="mode"><div class="row"><select id="mshop" class="grow" aria-label="Магазин"></select><button id="mcard">💳 Карта</button></div><div id="mlist"></div><button id="mclose">✖ Закрыть</button></dialog>
 <dialog id="pdlg"><p id="ptext"></p><input id="pval" inputmode="decimal" placeholder="Цена €" aria-label="Цена" style="width:100%"><div class="row"><button id="psave" class="primary grow">Сохранить</button><button id="pskip" class="grow">Позже</button></div></dialog>
+<dialog id="edit1"><b>Изменить товар</b><label>Название<input id="ename" style="width:100%"></label><label>Магазин<select id="eshop" style="width:100%"></select></label><div class="row"><label class="grow">Количество<input id="eqty" inputmode="decimal" style="width:100%"></label><label>Единица<select id="eunit" style="width:100%"><option>шт</option><option>кг</option><option>л</option></select></label></div><label>Цена, € (за единицу)<input id="eprice" inputmode="decimal" style="width:100%"></label><small id="eerr" role="alert"></small><div class="row"><button id="esave" class="primary grow">Сохранить</button><button id="ecancel" class="grow">Отмена</button></div></dialog>
 <div id="undo" role="status" hidden><span>Убрано из списка</span><button id="undobtn">↩ Отменить</button></div>
 <nav id="nav"></nav>
 </main>
@@ -157,7 +158,7 @@ const step=i=>i.unit==='кг'||i.unit==='л'?0.5:1;
 function decorate(li,i){const r=el('div','','row'),set=v=>{i.qty=Math.round(v*100)/100;update()};
   const minus=btn('−',()=>{if(i.qty-step(i)>0)set(i.qty-step(i))}),plus=btn('+',()=>set(i.qty+step(i))),u=btn('❗',()=>{i.urgent=!i.urgent;update()});
   minus.setAttribute('aria-label','Меньше');plus.setAttribute('aria-label','Больше');u.setAttribute('aria-label','Срочно');u.setAttribute('aria-pressed',!!i.urgent);
-  r.append(minus,el('b',i.qty+' '+(i.unit||'шт')),plus,el('small',(i.urgent?'Срочно. ':'')+(i.by?'Добавил(а): '+i.by:''),'grow'),u);li.append(r);if(i.urgent&&!i.done)li.classList.add('urgent');
+  r.append(minus,el('b',i.qty+' '+(i.unit||'шт')),plus,el('small',(i.urgent?'Срочно. ':'')+(i.by?'Добавил(а): '+i.by:''),'grow'),u);const ed=btn('✏️',()=>editItem(i));ed.setAttribute('aria-label','Изменить '+i.name);r.append(ed);li.append(r);if(i.urgent&&!i.done)li.classList.add('urgent');
   const med=meds.includes(i),has=med?i.v:price(i.name,shopOf(i))?.v;
   if(!has)li.append(btn('💰 Укажите цену'+(med?'':' в '+shopOf(i)),()=>askPrice(i,med?null:shopOf(i)),'noprice'))}
 const shopOf=i=>i.at||best(i.name)?.s||shops[0];
@@ -490,6 +491,28 @@ $('cpick').onchange=()=>{cur=$('cpick').value;card()};
 const openCards2=$('opencards').onclick;$('opencards').onclick=()=>{cur='';$('cardset').open=false;openCards2()};
 // hide the pharmacy windows outside their own tab
 show($('name').value?'add':'list');
+</script>
+<script>
+const fmt=v=>v?String(v).replace('.',','):'';
+function editItem(item){
+  const med=meds.includes(item),sh=$('eshop');item.id??=crypto.randomUUID();
+  const names=med?[...new Set([...pharm,item.ph||'Аптека'])]:shops;
+  sh.replaceChildren(...names.map(n=>new Option(n,n)));sh.value=med?item.ph||'Аптека':shopOf(item);
+  $('ename').value=item.name;$('eqty').value=fmt(item.qty);$('eunit').value=item.unit||'шт';$('eunit').parentElement.hidden=med;$('eerr').textContent='';
+  const fill=()=>$('eprice').value=fmt(med?item.v:cat[key($('ename').value)]?.prices[sh.value]?.at(-1)?.v??cat[key(item.name)]?.prices[sh.value]?.at(-1)?.v);
+  fill();sh.onchange=fill;$('ecancel').onclick=()=>$('edit1').close();
+  $('esave').onclick=async()=>{const name=$('ename').value.trim(),qty=num($('eqty').value),raw=$('eprice').value.trim(),v=num(raw),shop=sh.value,unit=$('eunit').value;
+    if(!name||!(qty>0)||(raw&&!(v>0))){$('eerr').textContent='Проверьте название, количество и цену.';return}
+    $('edit1').close();const x=(med?meds:items).find(y=>y.id===item.id);if(!x)return;
+    if(med){if(raw&&x.v&&v!==x.v&&!await ask(name+': изменить цену '+eur(x.v)+' на '+eur(v)+'?'))return update();Object.assign(x,{name,qty,ph:shop,v:raw?v:x.v})}
+    else{const from=key(x.name),to=key(name),old=cat[from],isNew=!cat[to],p=prod(name,unit,old?.group);
+      if(isNew&&old&&from!==to){p.prices=old.prices;p.photos=old.photos;p.links=old.links}
+      else if(from===to)p.name=name;
+      p.unit=unit;p.u=1;x.name=p.name;x.qty=qty;x.unit=unit;x.at=shop;
+      if(isNew&&from!==to&&!items.some(y=>key(y.name)===from))delete cat[from];
+      if(raw)await setPrice(p,shop,v,!!p.prices[shop]?.at(-1)?.c)}
+    update()};
+  $('edit1').showModal()}
 </script>
 </body>
 </html>
